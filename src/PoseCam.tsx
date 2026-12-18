@@ -8,26 +8,24 @@ import {
 // Версия WASM должна совпадать с версией пакета в package.json
 const MP_VERSION = '1.4.0'
 const WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}/wasm`
+const DETECT_INTERVAL_MS = 1000 / 30
 const MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task'
 
-async function createLandmarker(): Promise<{ lm: PoseLandmarker; delegate: string }> {
+// вариант с CPU не роняет вкладку и грузится быстрее чем GPU
+const DELEGATE = 'CPU' as const
+
+// Создаём «анатома»
+async function createLandmarker(): Promise<PoseLandmarker> {
   const vision = await FilesetResolver.forVisionTasks(WASM_URL)
-  const options = (delegate: 'GPU' | 'CPU') => ({
-    baseOptions: { modelAssetPath: MODEL_URL, delegate },
-    runningMode: 'VIDEO' as const,
+  return PoseLandmarker.createFromOptions(vision, {
+    baseOptions: { modelAssetPath: MODEL_URL, delegate: DELEGATE },
+    runningMode: 'VIDEO',
     numPoses: 1,
   })
-  const forceCpu = new URLSearchParams(location.search).has('cpu')
-  if (!forceCpu) {
-    try {
-      return { lm: await PoseLandmarker.createFromOptions(vision, options('GPU')), delegate: 'GPU' }
-    } catch {
-    }
-  }
-  return { lm: await PoseLandmarker.createFromOptions(vision, options('CPU')), delegate: 'CPU' }
 }
-// ждем первый кадр
+
+// Ждём, пока у видео появится первый кадр
 function waitForFirstFrame(video: HTMLVideoElement): Promise<void> {
   if (video.readyState >= 2) return Promise.resolve() // HAVE_CURRENT_DATA
   return new Promise((resolve) =>
@@ -56,13 +54,13 @@ export default function PoseCam() {
         const canvas = canvasRef.current!
 
         // Камера и модель грузятся параллельно
-        const [s, { lm, delegate }] = await Promise.all([
+        const [s, lm] = await Promise.all([
           navigator.mediaDevices.getUserMedia({
             video: {
               facingMode: 'user',
               width: { ideal: 640 },
               height: { ideal: 480 },
-              frameRate: { ideal: 30, max: 30 },
+              frameRate: { ideal: 30, max: 30 }, 
             },
             audio: false,
           }),
@@ -70,7 +68,6 @@ export default function PoseCam() {
         ])
         stream = s
         landmarker = lm
-
         if (cancelled) {
           s.getTracks().forEach((t) => t.stop())
           lm.close()
@@ -81,6 +78,7 @@ export default function PoseCam() {
         await waitForFirstFrame(video)
         if (cancelled) return
 
+        // Размер «плёнки» в пикселях = размер кадра камеры
         canvas.width = video.videoWidth
         canvas.height = video.videoHeight
         const ctx = canvas.getContext('2d')!
@@ -88,15 +86,17 @@ export default function PoseCam() {
         setStatus('')
 
         let lastVideoTime = -1
+        let lastDetectAt = 0
         let frames = 0
         let fpsWindowStart = performance.now()
 
         const loop = () => {
           if (cancelled) return
-          // Анализируем кадр, только если камера дала НОВЫЙ кадр
-          if (video.currentTime !== lastVideoTime) {
+          const now = performance.now()
+          if (video.currentTime !== lastVideoTime && now - lastDetectAt >= DETECT_INTERVAL_MS - 2) {
             lastVideoTime = video.currentTime
-            const result = landmarker!.detectForVideo(video, performance.now())
+            lastDetectAt = now
+            const result = landmarker!.detectForVideo(video, now)
 
             ctx.clearRect(0, 0, canvas.width, canvas.height)
             for (const landmarks of result.landmarks) {
@@ -107,12 +107,11 @@ export default function PoseCam() {
               draw.drawLandmarks(landmarks, { color: '#FFFFFF', fillColor: '#00E676', radius: 4 })
             }
 
-            // FPS счетчик
+            // FPS 
             frames++
-            const now = performance.now()
             if (now - fpsWindowStart >= 1000) {
               const fps = Math.round((frames * 1000) / (now - fpsWindowStart))
-              if (fpsRef.current) fpsRef.current.textContent = `${fps} FPS · ${delegate}`
+              if (fpsRef.current) fpsRef.current.textContent = `${fps} FPS`
               frames = 0
               fpsWindowStart = now
             }
@@ -133,7 +132,7 @@ export default function PoseCam() {
       cancelled = true
       cancelAnimationFrame(rafId)
       stream?.getTracks().forEach((t) => t.stop())
-      landmarker?.close() // освобождаем память 
+      landmarker?.close() // освобождаем память WASM/GPU
     }
   }, [])
 
