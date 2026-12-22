@@ -1,17 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  DrawingUtils,
-  FilesetResolver,
-  PoseLandmarker,
-} from '@mediapipe/tasks-vision'
+import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision'
+import { isFacingCamera } from './cv/angle'
+import { createSkeletonPainter } from './cv/drawPose'
 import { createKneeTracker } from './cv/kneeTracker'
 
 // Версия WASM должна совпадать с версией пакета в package.json
 const MP_VERSION = '1.4.0'
 const WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}/wasm`
 const DETECT_INTERVAL_MS = 1000 / 30
-const MODEL_URL =
-  'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task'
+// full точнее и меньше дрожит, чем lite, но тяжелее. Сравнить: ?model=lite в адресе
+const MODEL = new URLSearchParams(location.search).get('model') === 'lite' ? 'lite' : 'full'
+const MODEL_URL = `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${MODEL}/float16/latest/pose_landmarker_${MODEL}.task`
 
 // вариант с CPU не роняет вкладку и грузится быстрее чем GPU
 const DELEGATE = 'CPU' as const
@@ -39,6 +38,7 @@ export default function PoseCam() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const fpsRef = useRef<HTMLDivElement>(null) // FPS пишем прямо в DOM, без useState
   const angleRef = useRef<HTMLDivElement>(null) // угол в колене, тоже без useState
+  const hintRef = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState('Включаю камеру и загружаю модель…')
 
   useEffect(() => {
@@ -84,7 +84,7 @@ export default function PoseCam() {
         canvas.width = video.videoWidth
         canvas.height = video.videoHeight
         const ctx = canvas.getContext('2d')!
-        const draw = new DrawingUtils(ctx)
+        const drawSkeleton = createSkeletonPainter(ctx)
         setStatus('')
 
         const trackKnee = createKneeTracker()
@@ -102,25 +102,25 @@ export default function PoseCam() {
             const result = landmarker!.detectForVideo(video, now)
 
             ctx.clearRect(0, 0, canvas.width, canvas.height)
-            for (const landmarks of result.landmarks) {
-              draw.drawConnectors(landmarks, PoseLandmarker.POSE_CONNECTIONS, {
-                color: '#00E676',
-                lineWidth: 4,
-              })
-              draw.drawLandmarks(landmarks, { color: '#FFFFFF', fillColor: '#00E676', radius: 4 })
-            }
+            const pose = result.landmarks[0]
+            if (pose) drawSkeleton(pose)
 
             // Угол в колене
-            const angle = trackKnee(result.landmarks[0], canvas.width, canvas.height, now)
+            const angle = trackKnee(pose, canvas.width, canvas.height, now)
             if (angleRef.current) {
               angleRef.current.textContent = angle === null ? 'Ногу не видно' : `${Math.round(angle)}°`
+            }
+
+            if (hintRef.current) {
+              const facing = pose && isFacingCamera(pose, canvas.width, canvas.height)
+              hintRef.current.textContent = facing ? 'Встань боком: так угол точнее' : ''
             }
 
             // FPS 
             frames++
             if (now - fpsWindowStart >= 1000) {
               const fps = Math.round((frames * 1000) / (now - fpsWindowStart))
-              if (fpsRef.current) fpsRef.current.textContent = `${fps} FPS`
+              if (fpsRef.current) fpsRef.current.textContent = `${fps} FPS · ${MODEL}`
               frames = 0
               fpsWindowStart = now
             }
@@ -172,6 +172,13 @@ export default function PoseCam() {
         style={{
           position: 'absolute', top: 8, right: 8, padding: '4px 12px',
           background: 'rgba(0,0,0,0.6)', color: '#00E676', font: 'bold 40px monospace',
+        }}
+      />
+      <div
+        ref={hintRef}
+        style={{
+          position: 'absolute', top: 72, right: 8, padding: '0 8px',
+          background: 'rgba(0,0,0,0.6)', color: '#FFD600', font: 'bold 18px sans-serif',
         }}
       />
       {status && (

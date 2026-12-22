@@ -44,3 +44,21 @@ export function kneeAngle(
   }))
   return { angle: calcAngle(hip, knee, ankle), side }
 }
+
+// Человек стоит лицом (или спиной) к камере: плечи широкие относительно туловища
+export function isFacingCamera(
+  landmarks: NormalizedLandmark[],
+  width: number,
+  height: number,
+): boolean {
+  // Плечи: 11, 12. Бёдра: 23, 24
+  const [ls, rs, lh, rh] = [11, 12, 23, 24].map((i) => landmarks[i])
+  if ([ls, rs, lh, rh].some((p) => p.visibility <= MIN_VISIBILITY)) return false
+
+  const shoulders = Math.hypot((ls.x - rs.x) * width, (ls.y - rs.y) * height)
+  const torso = Math.hypot(
+    ((ls.x + rs.x - lh.x - rh.x) / 2) * width,
+    ((ls.y + rs.y - lh.y - rh.y) / 2) * height,
+  )
+  return shoulders > torso * 0.5
+}
