@@ -4,6 +4,7 @@ import {
   FilesetResolver,
   PoseLandmarker,
 } from '@mediapipe/tasks-vision'
+import { kneeAngle } from './cv/angle'
 
 // Версия WASM должна совпадать с версией пакета в package.json
 const MP_VERSION = '1.4.0'
@@ -37,6 +38,7 @@ export default function PoseCam() {
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const fpsRef = useRef<HTMLDivElement>(null) // FPS пишем прямо в DOM, без useState
+  const angleRef = useRef<HTMLDivElement>(null) // угол в колене, тоже без useState
   const [status, setStatus] = useState('Включаю камеру и загружаю модель…')
 
   useEffect(() => {
@@ -107,6 +109,13 @@ export default function PoseCam() {
               draw.drawLandmarks(landmarks, { color: '#FFFFFF', fillColor: '#00E676', radius: 4 })
             }
 
+            // Угол в колене
+            const pose = result.landmarks[0]
+            const angle = pose ? kneeAngle(pose, canvas.width, canvas.height) : null
+            if (angleRef.current) {
+              angleRef.current.textContent = angle === null ? 'Ногу не видно' : `${Math.round(angle)}°`
+            }
+
             // FPS 
             frames++
             if (now - fpsWindowStart >= 1000) {
@@ -156,6 +165,13 @@ export default function PoseCam() {
         style={{
           position: 'absolute', top: 8, left: 8, padding: '2px 8px',
           background: 'rgba(0,0,0,0.6)', color: '#00E676', font: 'bold 16px monospace',
+        }}
+      />
+      <div
+        ref={angleRef}
+        style={{
+          position: 'absolute', top: 8, right: 8, padding: '4px 12px',
+          background: 'rgba(0,0,0,0.6)', color: '#00E676', font: 'bold 40px monospace',
         }}
       />
       {status && (
