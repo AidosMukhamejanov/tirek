@@ -4,7 +4,7 @@ import {
   FilesetResolver,
   PoseLandmarker,
 } from '@mediapipe/tasks-vision'
-import { kneeAngle } from './cv/angle'
+import { createKneeTracker } from './cv/kneeTracker'
 
 // Версия WASM должна совпадать с версией пакета в package.json
 const MP_VERSION = '1.4.0'
@@ -87,6 +87,7 @@ export default function PoseCam() {
         const draw = new DrawingUtils(ctx)
         setStatus('')
 
+        const trackKnee = createKneeTracker()
         let lastVideoTime = -1
         let lastDetectAt = 0
         let frames = 0
@@ -110,8 +111,7 @@ export default function PoseCam() {
             }
 
             // Угол в колене
-            const pose = result.landmarks[0]
-            const angle = pose ? kneeAngle(pose, canvas.width, canvas.height) : null
+            const angle = trackKnee(result.landmarks[0], canvas.width, canvas.height, now)
             if (angleRef.current) {
               angleRef.current.textContent = angle === null ? 'Ногу не видно' : `${Math.round(angle)}°`
             }

@@ -1,14 +1,16 @@
 import type { NormalizedLandmark } from '@mediapipe/tasks-vision'
 
 type Point = { x: number; y: number }
+export type Side = 'left' | 'right'
 
 // Номера точек MediaPipe: [бедро, колено, лодыжка]
-const LEGS = [
-  [23, 25, 27], // левая
-  [24, 26, 28], // правая
-]
+const LEGS = {
+  left: [23, 25, 27],
+  right: [24, 26, 28],
+}
 
 const MIN_VISIBILITY = 0.5
+const SWITCH_MARGIN = 0.15 // на другую ногу переходим, только если она заметно виднее
 
 // Угол ABC в градусах (0..180), вершина в точке B
 export function calcAngle(a: Point, b: Point, c: Point): number {
@@ -18,29 +20,27 @@ export function calcAngle(a: Point, b: Point, c: Point): number {
   return deg > 180 ? 360 - deg : deg
 }
 
-// Угол в колене той ноги, которую видно лучше. null: ноги не видно
+// Угол в колене. preferred: нога с прошлого кадра. null: ногу не видно
 export function kneeAngle(
   landmarks: NormalizedLandmark[],
   width: number,
   height: number,
-): number | null {
-  let best: number[] | null = null
-  let bestScore = MIN_VISIBILITY
+  preferred: Side | null = null,
+): { angle: number; side: Side } | null {
+  // Нога видна настолько, насколько видна её худшая точка
+  const score = (s: Side) => Math.min(...LEGS[s].map((i) => landmarks[i].visibility))
 
-  for (const leg of LEGS) {
-    // Нога видна настолько, насколько видна её худшая точка
-    const score = Math.min(...leg.map((i) => landmarks[i].visibility))
-    if (score > bestScore) {
-      best = leg
-      bestScore = score
-    }
+  let side: Side = score('right') > score('left') ? 'right' : 'left'
+  // Держимся прошлой ноги, чтобы угол не прыгал между левой и правой
+  if (preferred && score(preferred) > MIN_VISIBILITY && score(side) - score(preferred) < SWITCH_MARGIN) {
+    side = preferred
   }
-  if (!best) return null
+  if (score(side) <= MIN_VISIBILITY) return null
 
   // Доли кадра → пиксели, иначе угол исказится
-  const [hip, knee, ankle] = best.map((i) => ({
+  const [hip, knee, ankle] = LEGS[side].map((i) => ({
     x: landmarks[i].x * width,
     y: landmarks[i].y * height,
   }))
-  return calcAngle(hip, knee, ankle)
+  return { angle: calcAngle(hip, knee, ankle), side }
 }
