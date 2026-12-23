@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# личные тестовые видео не попадают в GitHub
+test-videos/

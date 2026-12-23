@@ -1,8 +1,16 @@
 import { useRef, useState } from 'react'
-import { isFacingCamera } from './cv/angle'
+import { checkBody, type BodyCheck } from './cv/checkBody'
 import { createSkeletonPainter } from './cv/drawPose'
 import { createKneeTracker } from './cv/kneeTracker'
 import { DELEGATE, MODEL, usePose, type PoseFrame } from './cv/usePose'
+
+const HINTS: Record<BodyCheck, string> = {
+  'no-body': 'Встаньте в кадр',
+  'too-close': 'Отойдите на 2 метра',
+  'cut-off': 'Нужно видеть всё тело: шагните в центр',
+  'not-side': 'Встаньте боком',
+  ok: 'Отлично, так и стойте',
+}
 
 // Экран: только рисует то, что присылает usePose
 export default function PoseCam() {
@@ -31,8 +39,7 @@ export default function PoseCam() {
     const angle = trackKnee(pose, width, height, time)
     angleRef.current!.textContent = angle === null ? 'Ногу не видно' : `${Math.round(angle)}°`
 
-    const facing = pose && isFacingCamera(pose, width, height)
-    hintRef.current!.textContent = facing ? 'Встань боком: так угол точнее' : ''
+    hintRef.current!.textContent = HINTS[checkBody(pose, width, height)]
 
     if (stats) {
       fpsRef.current!.textContent = `${stats.fps} FPS · ${stats.ms} мс · ${MODEL} · ${DELEGATE}`
@@ -73,7 +80,7 @@ export default function PoseCam() {
       <div
         ref={hintRef}
         style={{
-          position: 'absolute', top: 72, right: 8, padding: '0 8px',
+          position: 'absolute', top: 72, left: 8, right: 8, padding: '0 8px', textAlign: 'center',
           background: 'rgba(0,0,0,0.6)', color: '#FFD600', font: 'bold 18px sans-serif',
         }}
       />

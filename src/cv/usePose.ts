@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { FilesetResolver, PoseLandmarker, type NormalizedLandmark } from '@mediapipe/tasks-vision'
+import { createStabilizer } from './stabilizer.ts'
 
 // Версия WASM должна совпадать с версией пакета в package.json
 const MP_VERSION = '1.4.0'
@@ -7,8 +8,10 @@ const WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERS
 // Не чаще ~30 анализов в секунду. Запас 1/4 кадра, чтобы неровный таймер не пропускал кадры
 const MIN_DETECT_GAP_MS = (1000 / 30) * 0.75
 const PARAMS = new URLSearchParams(location.search)
-// lite быстрее, full точнее. Сравнить: ?model=full в адресе
-export const MODEL = PARAMS.get('model') === 'full' ? 'full' : 'lite'
+// lite быстрее, full и heavy точнее. Сравнить: ?model=full в адресе
+export const MODEL = ['full', 'heavy'].find((m) => m === PARAMS.get('model')) ?? 'lite'
+// ?raw=1 выключает защиту скелета, чтобы сравнить до и после
+const STABILIZE = PARAMS.get('raw') !== '1'
 const MODEL_URL = `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${MODEL}/float16/latest/pose_landmarker_${MODEL}.task`
 
 // GPU роняет вкладку Safari на iPhone. Только для проверки на Android: ?delegate=gpu
@@ -99,6 +102,7 @@ export function usePose(
         if (cancelled) return
         setStatus('')
 
+        const stabilize = createStabilizer()
         let lastVideoTime = -1
         let lastDetectAt = 0
         let frames = 0
@@ -127,10 +131,12 @@ export function usePose(
               fpsWindowStart = now
             }
 
+            const { videoWidth: width, videoHeight: height } = video
+            const raw = result.landmarks[0]
             onFrameRef.current({
-              pose: result.landmarks[0],
-              width: video.videoWidth,
-              height: video.videoHeight,
+              pose: STABILIZE ? stabilize(raw, width, height, now) : raw,
+              width,
+              height,
               time: now,
               stats,
             })
