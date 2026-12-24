@@ -22,7 +22,7 @@ export default function PoseCam() {
   const painterRef = useRef<ReturnType<typeof createSkeletonPainter> | null>(null)
   const [trackKnee] = useState(createKneeTracker) // один на всё время, помнит прошлые кадры
 
-  function drawFrame({ image, pose, width, height, time, stats }: PoseFrame) {
+  function drawFrame({ pose, width, height, time, stats }: PoseFrame) {
     const canvas = canvasRef.current!
     // Размер холста = размер кадра. Меняется, например, при повороте телефона
     if (canvas.width !== width || canvas.height !== height) {
@@ -32,8 +32,9 @@ export default function PoseCam() {
     const ctx = canvas.getContext('2d')!
     painterRef.current ??= createSkeletonPainter(ctx)
 
-    ctx.drawImage(image, 0, 0) // тот же кадр, что видела модель
+    ctx.clearRect(0, 0, width, height) // под холстом живое видео, оно идёт плавно
     if (pose) painterRef.current(pose)
+    else painterRef.current = null // человек ушёл: забыть его движение
 
     const check = checkBody(pose, width, height)
     hintRef.current!.textContent = HINTS[check]

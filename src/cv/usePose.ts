@@ -19,7 +19,6 @@ export const DELEGATE = PARAMS.get('delegate') === 'gpu' ? 'GPU' : 'CPU'
 
 // Всё, что экран получает на каждом проанализированном кадре
 export type PoseFrame = {
-  image: HTMLCanvasElement // кадр, по которому найдены точки
   pose: NormalizedLandmark[] | undefined // undefined: человека нет
   width: number // размер кадра камеры в пикселях
   height: number
@@ -104,8 +103,6 @@ export function usePose(
         setStatus('')
 
         const stabilize = createStabilizer()
-        const image = document.createElement('canvas')
-        const imageCtx = image.getContext('2d')!
         let lastVideoTime = -1
         let lastDetectAt = 0
         let frames = 0
@@ -119,14 +116,7 @@ export function usePose(
           if (video.currentTime !== lastVideoTime && now - lastDetectAt >= MIN_DETECT_GAP_MS) {
             lastVideoTime = video.currentTime
             lastDetectAt = now
-            const { videoWidth: width, videoHeight: height } = video
-            if (image.width !== width || image.height !== height) {
-              image.width = width
-              image.height = height
-            }
-            // Снимок кадра: пока модель думает, видео уходит вперёд, и скелет отставал бы
-            imageCtx.drawImage(video, 0, 0, width, height)
-            const result = landmarker.detectForVideo(image, now)
+            const result = landmarker.detectForVideo(video, now)
             detectMsSum += performance.now() - now
 
             // FPS и среднее время модели на кадр
@@ -141,9 +131,9 @@ export function usePose(
               fpsWindowStart = now
             }
 
+            const { videoWidth: width, videoHeight: height } = video
             const raw = result.landmarks[0]
             onFrameRef.current({
-              image,
               pose: STABILIZE ? stabilize(raw, width, height, now) : raw,
               width,
               height,
