@@ -1,21 +1,12 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { FilesetResolver, PoseLandmarker, type NormalizedLandmark } from '@mediapipe/tasks-vision'
+import type { NormalizedLandmark } from '@mediapipe/tasks-vision'
+import { createLandmarker, type Delegate } from './landmarker.ts'
 import { createStabilizer } from './stabilizer.ts'
 
-// Версия WASM должна совпадать с версией пакета в package.json
-const MP_VERSION = '1.4.0'
-const WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}/wasm`
 // Не чаще ~30 анализов в секунду. Запас 1/4 кадра, чтобы неровный таймер не пропускал кадры
 const MIN_DETECT_GAP_MS = (1000 / 30) * 0.75
-const PARAMS = new URLSearchParams(location.search)
-// На тестовом видео lite теряла ногу за предметом в 19% замеров, full в 1%. Сравнить: ?model=lite
-export const MODEL = ['lite', 'heavy'].find((m) => m === PARAMS.get('model')) ?? 'full'
 // ?raw=1 выключает защиту скелета, чтобы сравнить до и после
-const STABILIZE = PARAMS.get('raw') !== '1'
-const MODEL_URL = `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${MODEL}/float16/latest/pose_landmarker_${MODEL}.task`
-
-// GPU роняет вкладку Safari на iPhone. Только для проверки на Android: ?delegate=gpu
-export const DELEGATE = PARAMS.get('delegate') === 'gpu' ? 'GPU' : 'CPU'
+const STABILIZE = new URLSearchParams(location.search).get('raw') !== '1'
 
 // Всё, что экран получает на каждом проанализированном кадре
 export type PoseFrame = {
@@ -23,7 +14,7 @@ export type PoseFrame = {
   width: number // размер кадра камеры в пикселях
   height: number
   time: number
-  stats: { fps: number; ms: number } | null // обновляется раз в секунду
+  stats: { fps: number; ms: number; delegate: Delegate } | null // обновляется раз в секунду
 }
 
 async function openCamera(): Promise<MediaStream> {
@@ -38,16 +29,6 @@ async function openCamera(): Promise<MediaStream> {
       frameRate: { ideal: 30, max: 30 },
     },
     audio: false,
-  })
-}
-
-// Создаём «анатома»
-async function createLandmarker(): Promise<PoseLandmarker> {
-  const vision = await FilesetResolver.forVisionTasks(WASM_URL)
-  return PoseLandmarker.createFromOptions(vision, {
-    baseOptions: { modelAssetPath: MODEL_URL, delegate: DELEGATE },
-    runningMode: 'VIDEO',
-    numPoses: 1,
   })
 }
 
@@ -87,12 +68,11 @@ export function usePose(
   })
 
   useEffect(() => {
-    let cancelled = false
     let rafId = 0
 
     // Камера и модель грузятся параллельно
     const camera = openCamera()
-    const model = createLandmarker()
+    const model = createLandmarker(() => fail('Видеокарта отключилась. Нажмите «Повторить».'))
 
     // Освобождаем то, что успело открыться, даже если второе упало
     let released = false
@@ -101,23 +81,27 @@ export function usePose(
       released = true
       cancelAnimationFrame(rafId)
       camera.then((s) => s.getTracks().forEach((t) => t.stop()), () => {})
-      model.then((lm) => lm.close(), () => {}) // память WASM/GPU
+      model.then(({ landmarker }) => landmarker.close(), () => {}) // память WASM/GPU
+    }
+
+    // Поломка посреди работы. После release() сюда приходят и штатные события закрытия
+    const fail = (message: string) => {
+      if (released) return
+      release()
+      setError(message)
     }
 
     async function start() {
       try {
-        const [stream, landmarker] = await Promise.all([camera, model])
-        if (cancelled) return
+        const [stream, { landmarker, delegate }] = await Promise.all([camera, model])
+        if (released) return
 
         const video = videoRef.current!
         video.srcObject = stream
         await waitForFirstFrame(video)
-        if (cancelled) return
+        if (released) return
         // Камеру отобрали посреди работы: звонок, другое приложение, снятое разрешение
-        stream.getVideoTracks()[0].onended = () => {
-          release()
-          setError('Камера отключилась. Нажмите «Повторить».')
-        }
+        stream.getVideoTracks()[0].onended = () => fail('Камера отключилась. Нажмите «Повторить».')
         setReady(true)
 
         const stabilize = createStabilizer()
@@ -129,12 +113,18 @@ export function usePose(
         let stats: PoseFrame['stats'] = null
 
         const loop = () => {
-          if (cancelled) return
+          if (released) return
           const now = performance.now()
           if (video.currentTime !== lastVideoTime && now - lastDetectAt >= MIN_DETECT_GAP_MS) {
             lastVideoTime = video.currentTime
             lastDetectAt = now
-            const result = landmarker.detectForVideo(video, now)
+            let raw: NormalizedLandmark[] | undefined
+            try {
+              raw = landmarker.detectForVideo(video, now).landmarks[0]
+            } catch (e) {
+              console.error(e)
+              return fail('Анализ видео остановился. Нажмите «Повторить».')
+            }
             detectMsSum += performance.now() - now
 
             // FPS и среднее время модели на кадр
@@ -143,6 +133,7 @@ export function usePose(
               stats = {
                 fps: Math.round((frames * 1000) / (now - fpsWindowStart)),
                 ms: Math.round(detectMsSum / frames),
+                delegate,
               }
               frames = 0
               detectMsSum = 0
@@ -150,7 +141,6 @@ export function usePose(
             }
 
             const { videoWidth: width, videoHeight: height } = video
-            const raw = result.landmarks[0]
             onFrameRef.current({
               pose: STABILIZE ? stabilize(raw, width, height, now) : raw,
               width,
@@ -163,17 +153,13 @@ export function usePose(
         }
         rafId = requestAnimationFrame(loop)
       } catch (e) {
-        release()
-        if (!cancelled) setError(explain(e))
+        fail(explain(e))
       }
     }
 
     start()
 
-    return () => {
-      cancelled = true
-      release()
-    }
+    return release
   }, [videoRef])
 
   return { ready, error }

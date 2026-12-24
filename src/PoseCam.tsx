@@ -3,7 +3,8 @@ import { createCalibration, type Phase } from './cv/calibration'
 import { checkBody, type BodyCheck } from './cv/checkBody'
 import { createSkeletonPainter } from './cv/drawPose'
 import { createKneeTracker } from './cv/kneeTracker'
-import { DELEGATE, MODEL, usePose, type PoseFrame } from './cv/usePose'
+import { MODEL } from './cv/landmarker'
+import { usePose, type PoseFrame } from './cv/usePose'
 import { useWakeLock } from './useWakeLock'
 
 // Коротко: читать с 2 метров
@@ -54,7 +55,7 @@ export default function PoseCam() {
     if (angleRef.current) angleRef.current.textContent = angle === null ? '–' : `${Math.round(angle)}°`
 
     if (stats) {
-      fpsRef.current!.textContent = `${stats.fps} FPS · ${stats.ms} мс · ${MODEL} · ${DELEGATE}`
+      fpsRef.current!.textContent = `${stats.fps} FPS · ${stats.ms} мс · ${MODEL} · ${stats.delegate}`
     }
   }
 
