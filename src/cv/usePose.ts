@@ -28,7 +28,7 @@ export type PoseFrame = {
 
 async function openCamera(): Promise<MediaStream> {
   if (!navigator.mediaDevices?.getUserMedia) {
-    throw new Error('Камера недоступна: нужен HTTPS или localhost')
+    throw new Error('камере нужен HTTPS или localhost')
   }
   return navigator.mediaDevices.getUserMedia({
     video: {
@@ -59,13 +59,26 @@ function waitForFirstFrame(video: HTMLVideoElement): Promise<void> {
   )
 }
 
-// Камера + модель + цикл. Экран получает готовые кадры и только рисует.
-// Возвращает текст статуса (пустой, когда всё работает)
+// Что показать пациенту. Имена ошибок задаёт стандарт getUserMedia
+function explain(e: unknown): string {
+  const { name = '', message = String(e) } = e instanceof Error ? e : {}
+  if (name === 'NotAllowedError') {
+    return 'Нет доступа к камере. Откройте настройки сайта рядом с адресом страницы, разрешите камеру и нажмите «Повторить».'
+  }
+  if (name === 'NotFoundError') return 'Камера не найдена.'
+  if (name === 'NotReadableError') {
+    return 'Камера занята. Закройте другие приложения с камерой и нажмите «Повторить».'
+  }
+  return `Не получилось запустить. Проверьте интернет и нажмите «Повторить». (${message})`
+}
+
+// Камера + модель + цикл. Экран получает готовые кадры и только рисует
 export function usePose(
   videoRef: RefObject<HTMLVideoElement | null>,
   onFrame: (frame: PoseFrame) => void,
-): string {
-  const [status, setStatus] = useState('Включаю камеру и загружаю модель…')
+): { ready: boolean; error: string } {
+  const [ready, setReady] = useState(false)
+  const [error, setError] = useState('')
 
   // Храним свежий onFrame, не перезапуская камеру
   const onFrameRef = useRef(onFrame)
@@ -100,7 +113,12 @@ export function usePose(
         video.srcObject = stream
         await waitForFirstFrame(video)
         if (cancelled) return
-        setStatus('')
+        // Камеру отобрали посреди работы: звонок, другое приложение, снятое разрешение
+        stream.getVideoTracks()[0].onended = () => {
+          release()
+          setError('Камера отключилась. Нажмите «Повторить».')
+        }
+        setReady(true)
 
         const stabilize = createStabilizer()
         let lastVideoTime = -1
@@ -146,9 +164,7 @@ export function usePose(
         rafId = requestAnimationFrame(loop)
       } catch (e) {
         release()
-        if (!cancelled) {
-          setStatus(e instanceof Error ? `Ошибка: ${e.name}: ${e.message}` : String(e))
-        }
+        if (!cancelled) setError(explain(e))
       }
     }
 
@@ -160,5 +176,5 @@ export function usePose(
     }
   }, [videoRef])
 
-  return status
+  return { ready, error }
 }
