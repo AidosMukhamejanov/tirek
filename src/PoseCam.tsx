@@ -22,7 +22,7 @@ export default function PoseCam() {
   const painterRef = useRef<ReturnType<typeof createSkeletonPainter> | null>(null)
   const [trackKnee] = useState(createKneeTracker) // один на всё время, помнит прошлые кадры
 
-  function drawFrame({ pose, width, height, time, stats }: PoseFrame) {
+  function drawFrame({ image, pose, width, height, time, stats }: PoseFrame) {
     const canvas = canvasRef.current!
     // Размер холста = размер кадра. Меняется, например, при повороте телефона
     if (canvas.width !== width || canvas.height !== height) {
@@ -32,14 +32,15 @@ export default function PoseCam() {
     const ctx = canvas.getContext('2d')!
     painterRef.current ??= createSkeletonPainter(ctx)
 
-    ctx.clearRect(0, 0, width, height)
+    ctx.drawImage(image, 0, 0) // тот же кадр, что видела модель
     if (pose) painterRef.current(pose)
 
-    // Угол в колене
-    const angle = trackKnee(pose, width, height, time)
-    angleRef.current!.textContent = angle === null ? 'Ногу не видно' : `${Math.round(angle)}°`
+    const check = checkBody(pose, width, height)
+    hintRef.current!.textContent = HINTS[check]
 
-    hintRef.current!.textContent = HINTS[checkBody(pose, width, height)]
+    // Угол верен только сбоку и когда нога видна целиком
+    const angle = trackKnee(check === 'ok' ? pose : undefined, width, height, time)
+    angleRef.current!.textContent = angle === null ? '' : `${Math.round(angle)}°`
 
     if (stats) {
       fpsRef.current!.textContent = `${stats.fps} FPS · ${stats.ms} мс · ${MODEL} · ${DELEGATE}`

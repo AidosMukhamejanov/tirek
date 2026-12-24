@@ -8,8 +8,8 @@ const WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERS
 // Не чаще ~30 анализов в секунду. Запас 1/4 кадра, чтобы неровный таймер не пропускал кадры
 const MIN_DETECT_GAP_MS = (1000 / 30) * 0.75
 const PARAMS = new URLSearchParams(location.search)
-// lite быстрее, full и heavy точнее. Сравнить: ?model=full в адресе
-export const MODEL = ['full', 'heavy'].find((m) => m === PARAMS.get('model')) ?? 'lite'
+// На тестовом видео lite теряла ногу за предметом в 19% замеров, full в 1%. Сравнить: ?model=lite
+export const MODEL = ['lite', 'heavy'].find((m) => m === PARAMS.get('model')) ?? 'full'
 // ?raw=1 выключает защиту скелета, чтобы сравнить до и после
 const STABILIZE = PARAMS.get('raw') !== '1'
 const MODEL_URL = `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${MODEL}/float16/latest/pose_landmarker_${MODEL}.task`
@@ -19,6 +19,7 @@ export const DELEGATE = PARAMS.get('delegate') === 'gpu' ? 'GPU' : 'CPU'
 
 // Всё, что экран получает на каждом проанализированном кадре
 export type PoseFrame = {
+  image: HTMLCanvasElement // кадр, по которому найдены точки
   pose: NormalizedLandmark[] | undefined // undefined: человека нет
   width: number // размер кадра камеры в пикселях
   height: number
@@ -103,6 +104,8 @@ export function usePose(
         setStatus('')
 
         const stabilize = createStabilizer()
+        const image = document.createElement('canvas')
+        const imageCtx = image.getContext('2d')!
         let lastVideoTime = -1
         let lastDetectAt = 0
         let frames = 0
@@ -116,7 +119,14 @@ export function usePose(
           if (video.currentTime !== lastVideoTime && now - lastDetectAt >= MIN_DETECT_GAP_MS) {
             lastVideoTime = video.currentTime
             lastDetectAt = now
-            const result = landmarker.detectForVideo(video, now)
+            const { videoWidth: width, videoHeight: height } = video
+            if (image.width !== width || image.height !== height) {
+              image.width = width
+              image.height = height
+            }
+            // Снимок кадра: пока модель думает, видео уходит вперёд, и скелет отставал бы
+            imageCtx.drawImage(video, 0, 0, width, height)
+            const result = landmarker.detectForVideo(image, now)
             detectMsSum += performance.now() - now
 
             // FPS и среднее время модели на кадр
@@ -131,9 +141,9 @@ export function usePose(
               fpsWindowStart = now
             }
 
-            const { videoWidth: width, videoHeight: height } = video
             const raw = result.landmarks[0]
             onFrameRef.current({
+              image,
               pose: STABILIZE ? stabilize(raw, width, height, now) : raw,
               width,
               height,

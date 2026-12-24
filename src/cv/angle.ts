@@ -60,5 +60,5 @@ export function isFacingCamera(
     ((ls.x + rs.x - lh.x - rh.x) / 2) * width,
     ((ls.y + rs.y - lh.y - rh.y) / 2) * height,
   )
-  return shoulders > torso * 0.5
+  return shoulders > torso * 0.35 // лицом около 0.7, боком до 0.25
 }

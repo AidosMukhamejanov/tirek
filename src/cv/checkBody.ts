@@ -11,7 +11,7 @@ const BODY_SIDES = [
 ]
 const MIN_VISIBILITY = 0.5
 // Туловище выше этой доли кадра: человек целиком не поместится
-const MAX_TORSO = 0.3
+const MAX_TORSO = 0.24
 
 // Точка уверенно видна и лежит внутри кадра
 function inFrame(p: NormalizedLandmark): boolean {
