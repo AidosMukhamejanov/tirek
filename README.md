@@ -1,32 +1,100 @@
-# React + TypeScript + Vite
+# Tirek
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+ИИ-трекер домашней реабилитации и ЛФК. Камера телефона следит за движением, считает повторы, меряет амплитуду (ROM) и подсказывает, что исправить.
 
-Currently, two official plugins are available:
+> При острой боли немедленно прекратите упражнение и обратитесь к врачу.
+> Tirek не является медицинским изделием и не ставит диагнозы.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Видео обрабатывается на телефоне и никуда не отправляется.
 
-## React Compiler
+**Сайт:** https://tirek-three.vercel.app
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Статус
 
-## Expanding the Oxlint configuration
+| Этап | Что входит | Состояние |
+|---|---|---|
+| 1. CV-прототип | Камера, скелет, угол, калибровка | Принят 24 декабря 2026 |
+| 2. Движок и голос | Упражнения из настроек, счёт, ROM, правила техники | Движок написан, идёт проверка на телефонах |
+| 2. Движок и голос | Экран тренировки, подходы, RU/KZ, голос, итоги | Впереди |
+| 3. Сервер и кабинеты | Вход, роли, QR, программы, графики | Впереди |
+| 4. Пилот | Боевые упражнения, PWA, пилот с врачами | Впереди |
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+## Как попробовать
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+Откройте сайт на телефоне, нажмите «Начать», разрешите камеру и встаньте целиком в кадр. Упражнение и сторона пока задаются в адресе:
+
+| Упражнение | Как стоять | Адрес |
+|---|---|---|
+| Приседание | боком | `?exercise=squat&side=right` |
+| Подъём руки в сторону | лицом | `?exercise=arm-raise&side=right` |
+| Сгибание колена стоя | боком | `?exercise=knee-flexion&side=right` |
+
+`side` это сторона тела пациента (`left` или `right`). При виде сбоку она должна быть ближней к камере.
+
+Отладочные параметры: `model=lite` или `model=heavy` (по умолчанию `full`), `delegate=cpu` или `delegate=gpu`, `raw=1` (без защиты скелета).
+
+## Запуск на компьютере
+
+Нужен Node.js 22.18 или новее.
+
+```bash
+npm ci
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Камера работает только по HTTPS или на `localhost`. Поэтому по адресу вида `http://192.168.x.x` с телефона она не включится: проверяйте телефон на сайте в Vercel.
+
+| Команда | Что делает |
+|---|---|
+| `npm run dev` | Локальный сервер |
+| `npm test` | Автотесты движка (`node --test`) |
+| `npm run build` | Проверка типов и сборка |
+| `npm run lint` | Линтер Oxlint |
+| `npm run preview` | Посмотреть собранную версию |
+
+`git push` в `main` обновляет сайт.
+
+## Стек
+
+React 19, TypeScript, Vite, MediaPipe Pose Landmarker (`@mediapipe/tasks-vision`), деплой на Vercel. WASM загружается с jsDelivr, модель с серверов Google.
+
+## Как это устроено
+
+```
+камера ─► usePose ─► landmarker (33 точки тела) ─► stabilizer
+                                                       │
+                     калибровка: checkBody ─► calibration (поиск ─► позиция ─► 3-2-1)
+                                                       │
+                     тренировка: measure (углы) ─► repCounter (повторы, ROM, ошибки)
+                                                       │
+                                               PoseCam рисует экран
+```
+
+| Путь | За что отвечает |
+|---|---|
+| `src/App.tsx` | Читает упражнение из адреса, переключает экраны |
+| `src/StartScreen.tsx` | Дисклеймер и кнопка «Начать» |
+| `src/PoseCam.tsx` | Экран калибровки и тренировки |
+| `src/useWakeLock.ts` | Не даёт экрану погаснуть |
+| `src/cv/usePose.ts` | Камера, цикл анализа, ошибки камеры |
+| `src/cv/landmarker.ts` | Загрузка модели, выбор GPU или CPU |
+| `src/cv/stabilizer.ts` | Держит точку, если она пропала или прыгнула |
+| `src/cv/checkBody.ts`, `view.ts` | Видно ли тело и верен ли ракурс |
+| `src/cv/calibration.ts` | Состояния калибровки и отсчёт |
+| `src/cv/exercise.ts`, `exercises.ts` | Формат упражнения и три тестовых |
+| `src/cv/angle.ts`, `measure.ts` | Углы суставов и наклон корпуса |
+| `src/cv/angleTracker.ts`, `oneEuro.ts` | Сглаживание угла |
+| `src/cv/repCounter.ts` | Счёт повторов, амплитуда, ошибки техники |
+| `src/cv/drawPose.ts` | Рисует скелет |
+| `tests/` | Автотесты |
+
+## Счёт повторов
+
+```
+покой ──ушёл от исходного──► движение ──дошёл до цели──► пик ──вернулся──► +1
+                                 └──вернулся раньше──► не засчитано, подсказка
+```
+
+## Новое упражнение
+
+Добавьте объект в `src/cv/exercises.ts`: суставы, пороги `rest` и `target`, ракурс, правила техники. Код движка менять не нужно. Настройки проверяет `parseExercise`. Позже те же данные будут приходить из базы.
