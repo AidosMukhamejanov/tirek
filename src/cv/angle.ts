@@ -1,16 +1,23 @@
 import type { NormalizedLandmark } from '@mediapipe/tasks-vision'
 
 type Point = { x: number; y: number }
-export type Side = 'left' | 'right'
+export type Side = 'left' | 'right' // стороны тела пациента, не экрана
 
-// Номера точек MediaPipe: [бедро, колено, лодыжка]
-const LEGS = {
-  left: [23, 25, 27],
-  right: [24, 26, 28],
-}
+// Номера точек MediaPipe: [левая, правая]
+export const JOINTS = {
+  shoulder: [11, 12],
+  elbow: [13, 14],
+  wrist: [15, 16],
+  hip: [23, 24],
+  knee: [25, 26],
+  ankle: [27, 28],
+} as const
+export type Joint = keyof typeof JOINTS
+export type Triple = [Joint, Joint, Joint] // вершина угла в середине
 
-const MIN_VISIBILITY = 0.5
-const SWITCH_MARGIN = 0.15 // на другую ногу переходим, только если она заметно виднее
+export const MIN_VISIBILITY = 0.5
+
+export const jointIndex = (joint: Joint, side: Side) => JOINTS[joint][side === 'left' ? 0 : 1]
 
 // Угол ABC в градусах (0..180), вершина в точке B
 export function calcAngle(a: Point, b: Point, c: Point): number {
@@ -20,45 +27,32 @@ export function calcAngle(a: Point, b: Point, c: Point): number {
   return deg > 180 ? 360 - deg : deg
 }
 
-// Угол в колене. preferred: нога с прошлого кадра. null: ногу не видно
-export function kneeAngle(
+// Угол по трём суставам одной стороны. null: хотя бы одну точку не видно
+export function jointAngle(
   landmarks: NormalizedLandmark[],
+  joints: Triple,
+  side: Side,
   width: number,
   height: number,
-  preferred: Side | null = null,
-): { angle: number; side: Side } | null {
-  // Нога видна настолько, насколько видна её худшая точка
-  const score = (s: Side) => Math.min(...LEGS[s].map((i) => landmarks[i].visibility))
-
-  let side: Side = score('right') > score('left') ? 'right' : 'left'
-  // Держимся прошлой ноги, чтобы угол не прыгал между левой и правой
-  if (preferred && score(preferred) > MIN_VISIBILITY && score(side) - score(preferred) < SWITCH_MARGIN) {
-    side = preferred
-  }
-  if (score(side) <= MIN_VISIBILITY) return null
-
+): number | null {
+  const points = joints.map((j) => landmarks[jointIndex(j, side)])
+  if (points.some((p) => p.visibility <= MIN_VISIBILITY)) return null
   // Доли кадра → пиксели, иначе угол исказится
-  const [hip, knee, ankle] = LEGS[side].map((i) => ({
-    x: landmarks[i].x * width,
-    y: landmarks[i].y * height,
-  }))
-  return { angle: calcAngle(hip, knee, ankle), side }
+  const [a, b, c] = points.map((p) => ({ x: p.x * width, y: p.y * height }))
+  return calcAngle(a, b, c)
 }
 
-// Человек стоит лицом (или спиной) к камере: плечи широкие относительно туловища
-export function isFacingCamera(
+// Наклон корпуса (бёдра → плечи) от вертикали в градусах. null: стороны не видно
+export function trunkLean(
   landmarks: NormalizedLandmark[],
+  side: Side,
   width: number,
   height: number,
-): boolean {
-  // Плечи: 11, 12. Бёдра: 23, 24
-  const [ls, rs, lh, rh] = [11, 12, 23, 24].map((i) => landmarks[i])
-  if ([ls, rs, lh, rh].some((p) => p.visibility <= MIN_VISIBILITY)) return false
-
-  const shoulders = Math.hypot((ls.x - rs.x) * width, (ls.y - rs.y) * height)
-  const torso = Math.hypot(
-    ((ls.x + rs.x - lh.x - rh.x) / 2) * width,
-    ((ls.y + rs.y - lh.y - rh.y) / 2) * height,
-  )
-  return shoulders > torso * 0.35 // лицом около 0.7, боком до 0.25
+): number | null {
+  const shoulder = landmarks[jointIndex('shoulder', side)]
+  const hip = landmarks[jointIndex('hip', side)]
+  if (shoulder.visibility <= MIN_VISIBILITY || hip.visibility <= MIN_VISIBILITY) return null
+  const dx = (shoulder.x - hip.x) * width
+  const dy = (hip.y - shoulder.y) * height // вверх
+  return (Math.abs(Math.atan2(dx, dy)) * 180) / Math.PI
 }

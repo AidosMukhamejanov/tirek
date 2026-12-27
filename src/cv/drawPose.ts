@@ -1,5 +1,7 @@
 import { DrawingUtils, PoseLandmarker, type NormalizedLandmark } from '@mediapipe/tasks-vision'
 
+const GOOD = '#00E676'
+const MISTAKE = '#FF5252'
 const FIRST_BODY_POINT = 11 // 0..10 это лицо, для ЛФК оно не нужно
 // Два порога, чтобы точка на границе не мигала
 const SHOW_ABOVE = 0.65
@@ -13,7 +15,8 @@ export function createSkeletonPainter(ctx: CanvasRenderingContext2D) {
   const shown: boolean[] = []
   let last: NormalizedLandmark[] = []
 
-  return (landmarks: NormalizedLandmark[]) => {
+  return (landmarks: NormalizedLandmark[], mistake: boolean) => {
+    const color = mistake ? MISTAKE : GOOD
     landmarks.forEach((point, i) => {
       const limit = shown[i] ? HIDE_BELOW : SHOW_ABOVE
       shown[i] = i >= FIRST_BODY_POINT && point.visibility > limit
@@ -24,10 +27,10 @@ export function createSkeletonPainter(ctx: CanvasRenderingContext2D) {
     })
     last = landmarks
     const bones = PoseLandmarker.POSE_CONNECTIONS.filter((c) => shown[c.start] && shown[c.end])
-    draw.drawConnectors(ahead, bones, { color: '#00E676', lineWidth: 4 })
+    draw.drawConnectors(ahead, bones, { color, lineWidth: 4 })
     draw.drawLandmarks(
       ahead.filter((_, i) => shown[i]),
-      { color: '#FFFFFF', fillColor: '#00E676', radius: 4 },
+      { color: '#FFFFFF', fillColor: color, radius: 4 },
     )
   }
 }

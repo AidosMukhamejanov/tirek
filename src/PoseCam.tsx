@@ -1,9 +1,12 @@
 import { useRef, useState } from 'react'
+import type { Side } from './cv/angle'
 import { createCalibration, type Phase } from './cv/calibration'
 import { checkBody, type BodyCheck } from './cv/checkBody'
 import { createSkeletonPainter } from './cv/drawPose'
-import { createKneeTracker } from './cv/kneeTracker'
+import type { Exercise } from './cv/exercise'
 import { MODEL } from './cv/landmarker'
+import { measure } from './cv/measure'
+import { createRepCounter } from './cv/repCounter'
 import { usePose, type PoseFrame } from './cv/usePose'
 import { useWakeLock } from './useWakeLock'
 
@@ -13,22 +16,26 @@ const HINTS: Record<BodyCheck, string> = {
   'too-close': 'Отойдите на 2 метра',
   'cut-off': 'Шагните в центр',
   'not-side': 'Встаньте боком',
+  'not-front': 'Встаньте лицом',
+  'wrong-side': 'Повернитесь другим боком',
   ok: 'Стойте так',
 }
 
 // Экран: калибровка, затем тренировка. Камера у них общая и не перезапускается
-export default function PoseCam() {
+export default function PoseCam({ exercise, side }: { exercise: Exercise; side: Side }) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const fpsRef = useRef<HTMLDivElement>(null) // меняется каждый кадр: пишем прямо в DOM
   const angleRef = useRef<HTMLDivElement>(null)
   const painterRef = useRef<ReturnType<typeof createSkeletonPainter> | null>(null)
-  const [trackKnee] = useState(createKneeTracker) // один на всё время, помнит прошлые кадры
+  const [countReps] = useState(() => createRepCounter(exercise)) // один на весь подход
   const [calibrate] = useState(createCalibration)
   // Меняются редко, а на одинаковое значение React не перерисовывает
   const [phase, setPhase] = useState<Phase>('search')
   const [check, setCheck] = useState<BodyCheck>('no-body')
   const [count, setCount] = useState(0)
+  const [reps, setReps] = useState(0)
+  const [message, setMessage] = useState('')
 
   function drawFrame({ pose, width, height, time, stats }: PoseFrame) {
     const canvas = canvasRef.current!
@@ -40,19 +47,28 @@ export default function PoseCam() {
     const ctx = canvas.getContext('2d')!
     painterRef.current ??= createSkeletonPainter(ctx)
 
-    ctx.clearRect(0, 0, width, height) // под холстом живое видео, оно идёт плавно
-    if (pose) painterRef.current(pose)
-    else painterRef.current = null // человек ушёл: забыть его движение
-
-    const seen = checkBody(pose, width, height)
+    const seen = checkBody(pose, width, height, exercise, side)
     const step = calibrate(seen, time)
     setPhase(step.phase)
     setCheck(step.check)
     setCount(step.count)
 
-    // Угол верен только сбоку и когда нога видна целиком
-    const angle = trackKnee(seen === 'ok' ? pose : undefined, width, height, time)
-    if (angleRef.current) angleRef.current.textContent = angle === null ? '–' : `${Math.round(angle)}°`
+    let mistake = false
+    if (step.phase === 'workout') {
+      const now = countReps(measure(pose, exercise, side, width, height), time)
+      const waiting = seen === 'ok' ? exercise.cues.rest : HINTS[seen] // счёт стоит: говорим почему
+      mistake = now.error !== null
+      setReps(now.reps)
+      setMessage(now.error ?? (now.state === 'wait' ? waiting : ''))
+      if (angleRef.current) {
+        const angle = now.angle === null ? '–' : `${Math.round(now.angle)}°`
+        angleRef.current.textContent = now.bestRom === null ? angle : `${angle} · ROM ${now.bestRom}°`
+      }
+    }
+
+    ctx.clearRect(0, 0, width, height) // под холстом живое видео, оно идёт плавно
+    if (pose) painterRef.current(pose, mistake)
+    else painterRef.current = null // человек ушёл: забыть его движение
 
     if (stats) {
       fpsRef.current!.textContent = `${stats.fps} FPS · ${stats.ms} мс · ${MODEL} · ${stats.delegate}`
@@ -126,7 +142,14 @@ export default function PoseCam() {
         {!ready ? (
           <span style={{ fontSize: 24 }}>Включаю камеру и загружаю модель…</span>
         ) : phase === 'workout' ? (
-          <div ref={angleRef} aria-live="off" style={{ fontSize: 96 }} />
+          // Отладочный вид, настоящий экран будет в 2.9
+          <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
+            <span style={{ fontSize: 120, lineHeight: 1 }}>{reps}</span>
+            <div style={{ fontSize: 28, textAlign: 'left' }}>
+              <div ref={angleRef} aria-live="off" />
+              <div style={{ minHeight: '2.2em', color: '#FFB300' }}>{message}</div>
+            </div>
+          </div>
         ) : phase === 'countdown' ? (
           <span style={{ fontSize: 140, lineHeight: 1 }}>{count}</span>
         ) : (
