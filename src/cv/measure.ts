@@ -7,6 +7,7 @@ import { viewProblem } from './view.ts'
 export type Measurement = {
   angle: number // основной угол рабочей стороны
   checks: (number | null)[] // значение для каждого правила, null: не видно
+  wrongSide?: boolean // похоже, стоит другим боком: счётчик решает, верить ли
 }
 
 const OTHER = { left: 'right', right: 'left' } as const
@@ -19,13 +20,15 @@ export function measure(
   width: number,
   height: number,
 ): Measurement | null {
-  if (!pose || viewProblem(pose, width, height, exercise.cameraOrientation, side)) return null
+  if (!pose) return null
+  const problem = viewProblem(pose, width, height, exercise.cameraOrientation, side)
+  if (problem && problem !== 'wrong-side') return null
   const angle = jointAngle(pose, exercise.targetLandmarks, side, width, height)
   if (angle === null) return null
   const checks = exercise.formRules.map((r) =>
     r.kind === 'lean'
-      ? trunkLean(pose, side, width, height)
+      ? trunkLean(pose, side, width, height, exercise.cameraOrientation)
       : jointAngle(pose, r.joints, r.otherSide ? OTHER[side] : side, width, height),
   )
-  return { angle, checks }
+  return problem ? { angle, checks, wrongSide: true } : { angle, checks }
 }

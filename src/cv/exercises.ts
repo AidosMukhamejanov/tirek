@@ -65,6 +65,19 @@ export const EXERCISES: Exercise[] = [
         id: 'thigh', kind: 'angle', joints: ['shoulder', 'hip', 'knee'],
         min: 150, judge: 'moment', effect: 'hint', cue: 'Не выносите бедро вперёд',
       },
+      // наше: стоя на записи наклон до 11°. После thigh: если нарушены оба, на экране эта подсказка
+      { id: 'lean', kind: 'lean', max: 20, effect: 'hint', cue: 'Выпрямите спину' },
+      // наше: сильный вынос бедра это присед или подъём колена. 10° до подсказки: запас на ошибку камеры
+      {
+        id: 'thigh-far', kind: 'angle', joints: ['shoulder', 'hip', 'knee'],
+        min: 140, judge: 'rep', effect: 'reject', cue: 'Не сгибайтесь в бедре', // верно и для спины, и для бедра
+      },
+      // ориентир «вес на одной ноге», 140° наше: опорная нога согнута, значит это присед
+      // https://ca.physitrack.com/home-exercise-video/otago-standing-hamstring-curl
+      {
+        id: 'standing-leg', kind: 'angle', joints: ['hip', 'knee', 'ankle'], otherSide: true,
+        min: 140, judge: 'rep', effect: 'reject', cue: 'Стойте на прямой ноге',
+      },
     ],
   },
 ]

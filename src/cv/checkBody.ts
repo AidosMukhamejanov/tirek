@@ -1,7 +1,7 @@
 import type { NormalizedLandmark } from '@mediapipe/tasks-vision'
 import { jointIndex, MIN_VISIBILITY, type Joint, type Side } from './angle.ts'
 import type { Exercise } from './exercise.ts'
-import { viewProblem, type ViewProblem } from './view.ts'
+import { nearSide, viewProblem, type ViewProblem } from './view.ts'
 
 export type BodyCheck = 'no-body' | 'too-close' | 'cut-off' | ViewProblem | 'ok'
 
@@ -9,10 +9,9 @@ const SIDES: Side[] = ['left', 'right']
 // Туловище выше этой доли кадра: человек целиком не поместится
 const MAX_TORSO = 0.24
 
+const inside = (p: NormalizedLandmark) => p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1
 // Точка уверенно видна и лежит внутри кадра
-function inFrame(p: NormalizedLandmark): boolean {
-  return p.visibility > MIN_VISIBILITY && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1
-}
+const inFrame = (p: NormalizedLandmark) => p.visibility > MIN_VISIBILITY && inside(p)
 
 // Отвечает по одному кадру, что мешает начать упражнение
 export function checkBody(
@@ -41,5 +40,10 @@ export function checkBody(
 
   const problem = viewProblem(landmarks, width, height, exercise.cameraOrientation, side)
   if (problem) return problem
-  return sees(needed, side) ? 'ok' : 'cut-off'
+  if (sees(needed, side)) return 'ok'
+  // Видна только другая сторона. Рабочую закрыло тело, а не край кадра: стоит не тем боком
+  const covered = needed.every((j) => inside(landmarks[jointIndex(j, side)]))
+  const near = nearSide(landmarks, width, height) // null: непонятно, разворачивать нельзя
+  const turned = exercise.cameraOrientation === 'side' && near !== null && near !== side
+  return covered && turned ? 'wrong-side' : 'cut-off'
 }

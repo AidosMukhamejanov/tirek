@@ -33,6 +33,28 @@ test('дальняя нога закрыта телом: присед это н�
   assert.deepEqual(measure(pose, squat, 'right', 480, 640), { angle: 180, checks: [0, null] })
 })
 
+test('рабочая сторона закрыта телом: повернуться, а обрезана кадром: шагнуть в центр', () => {
+  const change = (look: 'left' | 'right', ids: number[], to: object) =>
+    person({ look }).map((p, i) => (ids.includes(i) ? { ...p, ...to } : p))
+  const hidden = { visibility: 0.3 }
+  for (const ids of [[26, 28], [12, 26, 28], [24, 26, 28]]) assert.equal(check(change('left', ids, hidden)), 'wrong-side')
+  assert.equal(check(change('left', [12, 28], { x: -0.1, visibility: 0.3 })), 'cut-off')
+  // Стоит верно, но стопу не видно: разворачивать нельзя
+  assert.equal(check(change('right', [12, 28], hidden)), 'cut-off')
+  const straight = change('right', [12, 28], hidden) // нос по центру: каким боком стоит, неясно
+  straight[0].x = straight[7].x
+  assert.equal(check(straight), 'cut-off')
+})
+
+test('наклон лицом: прямо это 0°, влево и вправо одинаково', () => {
+  for (const side of ['left', 'right'] as const) {
+    for (const lean of [-15, -5, 0, 5, 15]) {
+      const seen = measure(person({ look: 'front', lean }), armRaise, side, 480, 640)!.checks[1]!
+      assert.ok(Math.abs(seen - Math.abs(lean)) < 0.5, `${side} ${lean}°: ${seen}`)
+    }
+  }
+})
+
 test('слишком близко и не в центре', () => {
   assert.equal(check(person({ scale: 1.9 })), 'too-close')
   assert.equal(check(person({ dx: -240, look: 'right' }).map((p, i) => (i === 28 || i === 27 ? { ...p, x: -0.1 } : p))), 'cut-off')

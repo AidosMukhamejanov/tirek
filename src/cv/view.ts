@@ -20,7 +20,7 @@ function isWide(lm: NormalizedLandmark[], width: number, height: number): boolea
 
 // Какая сторона тела ближе к камере, если стоим боком. null: непонятно
 // Нос смотрит вправо по кадру: к камере повёрнут правый бок
-function nearSide(lm: NormalizedLandmark[], width: number, height: number): Side | null {
+export function nearSide(lm: NormalizedLandmark[], width: number, height: number): Side | null {
   const [nose, le, re, ls, rs, lh, rh] = [0, 7, 8, 11, 12, 23, 24].map((i) => lm[i])
   if (nose.visibility <= MIN_VISIBILITY) return null
   const torso = Math.hypot(

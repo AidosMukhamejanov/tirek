@@ -1,4 +1,5 @@
 import type { NormalizedLandmark } from '@mediapipe/tasks-vision'
+import type { View } from './view.ts'
 
 type Point = { x: number; y: number }
 export type Side = 'left' | 'right' // стороны тела пациента, не экрана
@@ -42,17 +43,21 @@ export function jointAngle(
   return calcAngle(a, b, c)
 }
 
-// Наклон корпуса (бёдра → плечи) от вертикали в градусах. null: стороны не видно
+// Наклон корпуса (бёдра → плечи) от вертикали в градусах. null: не видно
+// Лицом берём середины плеч и бёдер: плечи шире, и по одной стороне прямой человек «наклонён» на 7°
 export function trunkLean(
   landmarks: NormalizedLandmark[],
   side: Side,
   width: number,
   height: number,
+  view: View,
 ): number | null {
-  const shoulder = landmarks[jointIndex('shoulder', side)]
-  const hip = landmarks[jointIndex('hip', side)]
-  if (shoulder.visibility <= MIN_VISIBILITY || hip.visibility <= MIN_VISIBILITY) return null
-  const dx = (shoulder.x - hip.x) * width
-  const dy = (hip.y - shoulder.y) * height // вверх
+  const sides: Side[] = view === 'front' ? ['left', 'right'] : [side]
+  const shoulders = sides.map((s) => landmarks[jointIndex('shoulder', s)])
+  const hips = sides.map((s) => landmarks[jointIndex('hip', s)])
+  if ([...shoulders, ...hips].some((p) => p.visibility <= MIN_VISIBILITY)) return null
+  const mean = (points: Point[], axis: 'x' | 'y') => points.reduce((sum, p) => sum + p[axis], 0) / points.length
+  const dx = (mean(shoulders, 'x') - mean(hips, 'x')) * width
+  const dy = (mean(hips, 'y') - mean(shoulders, 'y')) * height // вверх
   return (Math.abs(Math.atan2(dx, dy)) * 180) / Math.PI
 }

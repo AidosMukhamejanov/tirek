@@ -18,6 +18,8 @@ const NOTICEABLE = 0.5 // доля пути до цели: меньше это �
 const DEEP = 0.5 // с этой доли пути начинается рабочая часть повтора
 const VIOLATION_MS = 200 // столько нарушение должно длиться, чтобы поверить
 const ERROR_HOLD_MS = 1500 // подсказку успевают прочитать, скелет не мигает
+const STUCK_MS = 1500 // наше: столько стоит на обратном пути, значит в исходное уже не идёт
+const STILL = 2 // градусов: меньше это дрожание, а не движение
 const TOO_FAST = 'Медленнее'
 
 export function createRepCounter(exercise: Exercise) {
@@ -41,6 +43,9 @@ export function createRepCounter(exercise: Exercise) {
   let rejected: string | null = null
   let deepOk: number[] = [] // мс в норме по каждому правилу judge: 'rep'
   let deepBad: number[] = []
+  let nearest = Infinity // после цели: самое близкое к rest место
+  let nearestAt = 0
+  const lastBad: (boolean | null)[] = rules.map(() => null) // оценка прошлого кадра, null: не видно
   const badSince: (number | null)[] = rules.map(() => null)
 
   const show = (cue: string, time: number) => {
@@ -65,6 +70,7 @@ export function createRepCounter(exercise: Exercise) {
     const reject = brokenForRep('reject') ?? rejected ?? (time - startedAt < exercise.minRepMs ? TOO_FAST : null)
     if (reject) return show(reject, time)
     reps++
+    if (error === exercise.cues.rest) error = null // уже вернулся
     const angle = rest + direction * extreme
     lastRom = Math.round(exercise.rom === 'flexion' ? 180 - angle : angle)
     bestRom = Math.max(bestRom ?? 0, lastRom)
@@ -72,12 +78,15 @@ export function createRepCounter(exercise: Exercise) {
     if (hint) show(hint, time)
   }
 
-  return (m: Measurement | null, time: number): Progress => {
+  return (seen: Measurement | null, time: number): Progress => {
+    // Начатый повтор не бросаем: чаще это поворот головы, а не тела
+    const m = seen?.wrongSide && (state === 'wait' || state === 'rest') ? null : seen
     const dt = time - lastTime
     lastTime = time
     if (dt > HOLD_MS) pause() // вкладку свернули или позвонили
     if (time > errorUntil) error = null
 
+    if (!m) lastBad.fill(null)
     const angle = track(m?.angle ?? null, time)
     if (!angle) pause()
     else if (m) {
@@ -91,7 +100,6 @@ export function createRepCounter(exercise: Exercise) {
         rejected = null
         deepOk = rules.map(() => 0)
         deepBad = rules.map(() => 0)
-        error = null
       }
 
       const moving = state === 'move' || state === 'peak'
@@ -104,7 +112,10 @@ export function createRepCounter(exercise: Exercise) {
           (rule.kind === 'lean' ? value > rule.max : value < (rule.min ?? 0) || value > (rule.max ?? 180))
 
         if (rule.kind === 'angle' && rule.judge === 'rep') {
-          if (value !== null && moving && way >= range * DEEP) (bad ? deepBad : deepOk)[i] += dt
+          // Время между кадрами засчитываем, только если оба говорят одно и то же
+          const verdict = value === null ? null : bad
+          if (verdict !== null && verdict === lastBad[i] && moving && way >= range * DEEP) (bad ? deepBad : deepOk)[i] += dt
+          lastBad[i] = verdict
           continue
         }
         if (!bad) badSince[i] = null
@@ -114,8 +125,22 @@ export function createRepCounter(exercise: Exercise) {
         }
       }
 
-      if (state === 'move' && way >= range) state = 'peak'
-      else if (moving && way <= 0) {
+      // Дошёл до цели и возвращается, но в исходное не попал: снова пошёл к цели или застыл
+      if (state === 'peak') {
+        if (way < nearest - STILL) {
+          nearest = way
+          nearestAt = time
+        }
+        const back = nearest < range * DEEP
+        if (back && (way > nearest + HYSTERESIS || time - nearestAt >= STUCK_MS)) show(exercise.cues.rest, time)
+        if (way >= range * DEEP) nearest = Infinity
+      }
+
+      if (state === 'move' && way >= range) {
+        state = 'peak'
+        nearest = Infinity
+        if (errorUntil - ERROR_HOLD_MS < startedAt) error = null // подсказка от прошлого повтора
+      } else if (moving && way <= 0) {
         if (state === 'peak') finish(time)
         else if (extreme >= range * NOTICEABLE) show(exercise.cues.short, time)
         state = 'rest'
