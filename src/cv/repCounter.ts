@@ -12,6 +12,8 @@ export type Progress = {
   error: string | null // что исправить, держится чуть дольше самой ошибки
   lastRom: number | null // амплитуда последнего засчитанного повтора
   bestRom: number | null // лучшая за подход
+  missed: number // заметных попыток не засчитано
+  bestAttempt: number | null // лучшая амплитуда среди всех завершённых попыток, засчитанных или нет
 }
 
 const NOTICEABLE = 0.5 // доля пути до цели: меньше это покачивание, а не попытка
@@ -21,6 +23,7 @@ const ERROR_HOLD_MS = 1500 // подсказку успевают прочита
 const STUCK_MS = 1500 // наше: столько стоит на обратном пути, значит в исходное уже не идёт
 const STILL = 2 // градусов: меньше это дрожание, а не движение
 const TOO_FAST = 'Медленнее'
+const TOO_LONG = 'Слишком долго'
 
 export function createRepCounter(exercise: Exercise) {
   const { rest, target } = exercise.angleThresholds
@@ -35,10 +38,14 @@ export function createRepCounter(exercise: Exercise) {
   let errorUntil = 0
   let lastRom: number | null = null
   let bestRom: number | null = null
+  let missed = 0
+  let bestAttempt: number | null = null
   let lastTime = 0
 
   // Память о текущем повторе
   let startedAt = 0
+  let deepSince: number | null = null // с какого времени непрерывно в рабочей части
+  let deepLongest = 0 // мс, самый долгий такой отрезок: отдых у исходного в предел не входит
   let extreme = 0 // самый дальний путь от rest, в градусах
   let rejected: string | null = null
   let deepOk: number[] = [] // мс в норме по каждому правилу judge: 'rep'
@@ -66,13 +73,30 @@ export function createRepCounter(exercise: Exercise) {
       deepBad[i] >= VIOLATION_MS && deepBad[i] > deepOk[i],
     )?.cue
 
-  function finish(time: number) {
-    const reject = brokenForRep('reject') ?? rejected ?? (time - startedAt < exercise.minRepMs ? TOO_FAST : null)
-    if (reject) return show(reject, time)
+  // Почему попытка не засчитана. null: засчитана
+  function rejection(time: number) {
+    if (state !== 'peak') return exercise.cues.short
+    const byRule = brokenForRep('reject') ?? rejected
+    if (byRule) return byRule
+    if (time - startedAt < exercise.minRepMs) return TOO_FAST
+    return deepLongest > (exercise.maxRepMs ?? Infinity) ? TOO_LONG : null
+  }
+
+  // Вернулся в исходное после заметной попытки. seenMs: от начала до последнего кадра вне исходного
+  function finish(time: number, seenMs: number) {
+    const angle = rest + direction * extreme
+    const rom = Math.round(exercise.rom === 'flexion' ? 180 - angle : angle)
+    const reject = rejection(time)
+    // Наше: короткий недоход это шаг, а мелькнувшая цель это сбой модели. Подсказка есть, попытки нет
+    const attempt = state === 'peak' ? seenMs >= VIOLATION_MS : time - startedAt >= exercise.minRepMs
+    if (!reject || attempt) bestAttempt = Math.max(bestAttempt ?? 0, rom)
+    if (reject) {
+      if (attempt) missed++
+      return show(reject, time)
+    }
     reps++
     if (error === exercise.cues.rest) error = null // уже вернулся
-    const angle = rest + direction * extreme
-    lastRom = Math.round(exercise.rom === 'flexion' ? 180 - angle : angle)
+    lastRom = rom
     bestRom = Math.max(bestRom ?? 0, lastRom)
     const hint = brokenForRep('hint')
     if (hint) show(hint, time)
@@ -96,6 +120,8 @@ export function createRepCounter(exercise: Exercise) {
       else if (state === 'rest' && way > HYSTERESIS) {
         state = 'move'
         startedAt = time
+        deepSince = null
+        deepLongest = 0
         extreme = way
         rejected = null
         deepOk = rules.map(() => 0)
@@ -104,6 +130,8 @@ export function createRepCounter(exercise: Exercise) {
 
       const moving = state === 'move' || state === 'peak'
       if (moving) extreme = Math.max(extreme, way)
+      if (way < range * DEEP) deepSince = null
+      else deepLongest = Math.max(deepLongest, time - (deepSince ??= time))
 
       for (const [i, rule] of rules.entries()) {
         const value = m.checks[i]
@@ -141,12 +169,11 @@ export function createRepCounter(exercise: Exercise) {
         nearest = Infinity
         if (errorUntil - ERROR_HOLD_MS < startedAt) error = null // подсказка от прошлого повтора
       } else if (moving && way <= 0) {
-        if (state === 'peak') finish(time)
-        else if (extreme >= range * NOTICEABLE) show(exercise.cues.short, time)
+        if (extreme >= range * NOTICEABLE) finish(time, time - dt - startedAt) // меньше: покачивание
         state = 'rest'
       }
     }
 
-    return { state, reps, angle: angle?.smooth ?? null, error, lastRom, bestRom }
+    return { state, reps, angle: angle?.smooth ?? null, error, lastRom, bestRom, missed, bestAttempt }
   }
 }

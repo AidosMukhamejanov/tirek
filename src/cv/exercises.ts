@@ -15,6 +15,7 @@ export const EXERCISES: Exercise[] = [
     cameraOrientation: 'side',
     rom: 'flexion',
     minRepMs: 800, // наше
+    maxRepMs: 30_000, // наше
     cues: { short: 'Ниже', rest: 'Выпрямитесь' },
     formRules: [
       // ориентир «не наклоняйтесь вперёд», 45° наше (верный присед на тесте 32°):
@@ -37,6 +38,7 @@ export const EXERCISES: Exercise[] = [
     cameraOrientation: 'front',
     rom: 'angle',
     minRepMs: 800, // наше
+    maxRepMs: 30_000, // наше
     cues: { short: 'Выше', rest: 'Опустите руку' },
     formRules: [
       // ориентир «рука прямая», 150° наше:
@@ -58,6 +60,7 @@ export const EXERCISES: Exercise[] = [
     cameraOrientation: 'side',
     rom: 'flexion',
     minRepMs: 500, // наше
+    maxRepMs: 30_000, // наше
     cues: { short: 'Согните сильнее', rest: 'Выпрямите ногу' },
     formRules: [
       // ориентир «бёдра параллельны», 150° наше: https://cuh.nhs.uk/patient-information/knee-exercises

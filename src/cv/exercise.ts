@@ -27,6 +27,7 @@ export type Exercise = {
   cameraOrientation: View
   rom: 'flexion' | 'angle' // амплитуда = 180 − угол или сам угол
   minRepMs: number
+  maxRepMs?: number // сколько можно подряд быть дальше середины пути к цели. Нет поля: нет предела
   cues: { short: string; rest: string } // «не дошёл до цели» и «вернись в исходное»
   formRules: FormRule[]
 }
@@ -65,6 +66,9 @@ export function parseExercise(data: unknown): Exercise {
   oneOf(e.cameraOrientation, ['side', 'front'], 'cameraOrientation')
   oneOf(e.rom, ['flexion', 'angle'], 'rom')
   if (typeof e.minRepMs !== 'number' || !(e.minRepMs >= 0)) fail('minRepMs должен быть числом от 0')
+  if (e.maxRepMs !== undefined && !(typeof e.maxRepMs === 'number' && e.maxRepMs > e.minRepMs!)) {
+    fail('maxRepMs должен быть числом больше minRepMs, в миллисекундах')
+  }
   text(e.cues?.short, 'cues.short')
   text(e.cues?.rest, 'cues.rest')
   if (!Array.isArray(e.formRules)) fail('formRules должен быть списком')

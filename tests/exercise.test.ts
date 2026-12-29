@@ -22,6 +22,8 @@ test('ошибки в настройках видны сразу', () => {
   bad({ angleThresholds: { rest: 160 } }, /target/)
   bad({ cameraOrientation: 'back' }, /side или front/)
   bad({ minRepMs: '800' }, /minRepMs/)
+  bad({ maxRepMs: '15000' }, /maxRepMs/)
+  bad({ maxRepMs: 15 }, /maxRepMs/)
   bad({ formRules: undefined }, /formRules/)
   bad({ formRules: [{ id: 'x', cue: 'x', effect: 'hint', kind: 'lean' }] }, /formRules\.x\.max/)
   bad({ formRules: [null] }, /formRules/)

@@ -32,7 +32,7 @@ color: red
 - Отдельная политика на каждую операцию с указанной ролью.
 - `(select auth.uid())` вместо голого вызова; индексы на колонки из политик.
 - Роли не из `user_metadata`: пользователь может его менять.
-- Функции `security definer` с `set search_path = ''`, вне открытых схем.
+- Функции `security definer` с `set search_path = pg_catalog, pg_temp`, вне открытых схем. Пустой путь опасен: временная схема тогда ищется первой, и пользователь подменяет типы своими.
 - Представления: `security_invoker = true`. Служебный ключ только на сервере.
 - Источник: https://supabase.com/docs/guides/database/postgres/row-level-security
 

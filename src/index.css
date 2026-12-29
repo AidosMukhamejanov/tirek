@@ -1,111 +1,357 @@
+/* Две поверхности. dark: сцена, её видно с 2 метров. Светлый лист: телефон в руке */
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
-
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
-
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
+  --ink: #0f2724;
+  --muted: #47605b;
+  --line: #6f8580;
+  --focus: var(--ink);
+  font: 400 17px/1.45 system-ui, 'Segoe UI', Roboto, sans-serif;
+  color: var(--ink);
+  background: #edf2f0;
+  color-scheme: light;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
+.dark {
+  --muted: #a9c4be;
+  --line: #7fa59d;
+  --focus: #fff;
+  background: #0f2724;
+  color: #fff;
+}
+/* Панель браузера спряталась: снизу не должно быть светлой полосы. Жест «обновить» на Android не должен оборвать подход */
+:root:has(.workout) {
+  background: #0f2724;
+  overscroll-behavior-y: contain;
+}
+/* Только для программ чтения с экрана */
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+p,
+ul,
+dl,
+dd {
+  margin: 0;
+}
 #root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
   min-height: 100svh;
   display: flex;
   flex-direction: column;
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-}
-
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
+  overflow-wrap: break-word;
 }
 
 h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+h1:focus {
+  outline: none; /* фокус ставит код, а не пациент */
 }
 h2 {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+/* Кнопки и поля */
+.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  padding: 0 12px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: transparent;
+  color: inherit;
+  font: 700 19px/1.1 system-ui, 'Segoe UI', Roboto, sans-serif;
+  text-decoration: none;
+  touch-action: manipulation;
+}
+.btn.main {
+  min-height: 64px;
+  border-color: #00e676;
+  background: #00e676;
+  color: #06230f;
+  font-size: 22px;
+}
+.btn[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+.btn:active {
+  opacity: 0.75;
+}
+.btn:disabled {
+  opacity: 0.35;
+}
+.quiet {
+  align-self: flex-start;
+  min-height: 56px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  touch-action: manipulation;
+}
+textarea {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 12px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+.warning {
+  padding: 12px 14px;
+  border: 2px solid #ffb300;
+  border-radius: 14px;
+  background: #fff;
+  color: #0f2724;
+  font-size: 16px;
+  line-height: 1.35;
+}
+
+/* Выбор упражнения */
+.page {
+  width: 100%;
+  max-width: 1000px;
+  margin: 0 auto;
+}
+.exercises {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 288px), 1fr));
+  gap: 10px;
+  margin: 14px 0;
+  padding: 0;
+  list-style: none;
+}
+.exercise {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  padding: 14px 12px;
+  border: 0;
+  border-radius: 18px;
+  font: inherit;
+  text-align: left;
+  touch-action: manipulation;
+}
+.exercise:focus-visible {
+  outline-color: var(--ink);
+}
+
+/* Перед камерой и итоги: сцена сверху, лист снизу. Телефон лёжа: рядом */
+.split {
+  flex: 1;
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+.stage,
+.sheet {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 16px max(16px, 50% - 260px);
+}
+.sheet {
+  gap: 12px;
+}
+.stage > .quiet {
+  margin: -14px 0 -6px;
+}
+.how {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 10px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.how > div {
+  flex: 0 0 58%;
+}
+.poses-names {
+  display: flex;
+  text-align: center;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 400;
+}
+.poses-names > span {
+  flex: 1;
+}
+.field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.control {
+  display: flex;
+  gap: 6px;
+  flex: 0 1 212px;
+}
+.control > .btn {
+  flex: 1;
+  min-width: 56px;
+}
+.control > select {
   font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
+  text-align-last: center;
+  appearance: none;
+  background: #fff;
+}
+.pain {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  margin-top: 8px;
+}
+.pain > :first-child {
+  grid-column: 1 / -1;
+}
+.count {
+  font-size: 44px;
+  font-weight: 800;
+  line-height: 0.9;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  margin-top: 16px;
+}
+.facts dt {
+  font-size: 15px;
+  color: var(--muted);
+}
+.facts dd {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.message {
+  display: grid;
+  gap: 20px;
+  width: 100%;
+  max-width: 420px;
+  margin: auto;
+  padding: 24px;
+  overflow-wrap: anywhere;
+}
+.message h1 {
+  font-size: 22px;
+}
+
+/* Тренировка: видео над счётом, лёжа рядом. Высота ровно в экран, без прокрутки */
+.workout {
+  display: grid;
+  position: relative;
+  height: 100svh;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+}
+
+@media (orientation: landscape) {
+  .split {
+    grid-template: 1fr / repeat(2, minmax(0, 1fr));
+  }
+  .stage,
+  .sheet {
+    padding: 16px 20px;
+  }
+  .workout {
+    grid-template: minmax(0, 1fr) / repeat(2, minmax(0, 1fr));
   }
 }
-p {
-  margin: 0;
+/* Камера остановилась */
+.stopped {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  gap: 12px;
+  padding: 16px max(16px, 50% - 240px);
+  overflow-y: auto;
+  background: #0f2724;
+  text-align: center;
+}
+.stopped > strong {
+  font-size: max(20px, min(40px, 8.5vw, 10svh));
+  line-height: 1.1;
+}
+.stopped > .btn {
+  flex-shrink: 0;
 }
 
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
+/* Узкий телефон: деления шкалы остаются не меньше 56px */
+@media (max-width: 350px) {
+  .pain {
+    margin-inline: -4px;
+  }
 }
-
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+/* Страницу увеличили на 150% и больше: переносим, а не режем */
+@media (max-width: 280px) {
+  .field,
+  .control {
+    flex-wrap: wrap;
+  }
+  .control {
+    flex-basis: 100%;
+  }
+  .control > .btn {
+    flex: 1 0 auto;
+  }
+  .pain {
+    grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+  }
+  .how {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .count {
+    white-space: normal;
+  }
+  h1 {
+    font-size: 24px;
+  }
 }

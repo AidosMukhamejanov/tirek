@@ -334,3 +334,93 @@ for (const fps of RATES) {
     assert.deepEqual([count(1), count(2)], [3, 2])
   })
 }
+
+for (const exercise of [squat, armRaise, kneeFlexion]) {
+  const { rest, target } = exercise.angleThresholds
+  const range = Math.abs(target - rest)
+  const rom = (way: number) => {
+    const angle = rest + Math.sign(target - rest) * way
+    return exercise.rom === 'flexion' ? 180 - angle : angle
+  }
+
+  for (const fps of RATES) {
+    test(`${exercise.id}, ${fps} FPS: незасчитанные попытки и лучшая амплитуда`, () => {
+      const run = start(exercise, fps)
+      const stats = () => [run.now.reps, run.now.missed, run.now.bestAttempt, run.now.bestRom]
+      assert.deepEqual(stats(), [0, 0, null, null])
+      run.rep(range * 0.35) // покачивание
+      assert.deepEqual(stats(), [0, 0, null, null])
+      run.rep(range - 15).rep(range - 15).rep(range - 15)
+      assert.deepEqual(stats(), [0, 3, rom(range - 15), null])
+      run.rep(range + 5)
+      assert.deepEqual(stats(), [1, 3, rom(range + 5), rom(range + 5)])
+      run.to(range + 10, 200).hold(100).to(REST, 200).hold(400) // слишком быстро
+      assert.deepEqual(stats(), [1, 4, rom(range + 10), rom(range + 5)])
+    })
+
+    test(`${exercise.id}, ${fps} FPS: брошенный повтор не попытка`, () => {
+      const run = start(exercise, fps).to(range + 10, 1000).gone(900).to(REST, 1000).hold(300)
+      run.to(range + 10, 1000).freeze(100 + 2 * HOLD_MS).to(REST, 1000).hold(300)
+      assert.deepEqual([run.now.reps, run.now.missed, run.now.bestAttempt], [0, 0, null])
+    })
+  }
+}
+
+test('повтор, отменённый правилом, это незасчитанная попытка', () => {
+  const run = start(squat).rep(80, 2000, [10, 175])
+  assert.deepEqual([run.now.reps, run.now.missed, run.now.bestAttempt, run.now.bestRom], [0, 1, 100, null])
+})
+
+for (const exercise of [squat, armRaise, kneeFlexion]) {
+  const full = Math.abs(exercise.angleThresholds.target - exercise.angleThresholds.rest) + 10
+  const limit = exercise.maxRepMs!
+  for (const fps of RATES) {
+    test(`${exercise.id}, ${fps} FPS: «сел, посидел, встал» не повтор, предел задают данные`, () => {
+      const run = start(exercise, fps).to(full, 1000).hold(limit).to(REST, 1000).hold(300)
+      assert.deepEqual([run.now.reps, run.now.missed, [...run.errors]], [0, 1, ['Слишком долго']])
+      assert.equal(run.rep(full).now.reps, 1)
+
+      const sit = (maxRepMs?: number) =>
+        start({ ...exercise, maxRepMs }, fps).to(full, 1000).hold(8000).to(REST, 1000).hold(300).now.reps
+      assert.deepEqual([sit(5000), sit(15_000), sit(undefined)], [0, 1, 1])
+    })
+
+    test(`${exercise.id}, ${fps} FPS: начало повтора потерялось из виду, отдых перед ним в предел не входит`, () => {
+      const run = start(exercise, fps).rep(full).hold(limit).gone(300).to(full, 1000 / fps).hold(1000).to(REST, 1000).hold(300)
+      assert.deepEqual([run.now.reps, run.now.missed], [2, 0])
+    })
+
+    test(`${exercise.id}, ${fps} FPS: долгая стойка чуть дальше исходного в предел не входит`, () => {
+      const run = start(exercise, fps).to(15, 500).hold(limit).to(full, 1000).to(REST, 1000).hold(300)
+      assert.equal(run.now.reps, 1)
+    })
+  }
+}
+
+for (const exercise of [squat, armRaise, kneeFlexion]) {
+  const range = Math.abs(exercise.angleThresholds.target - exercise.angleThresholds.rest)
+  const limit = exercise.maxRepMs!
+  for (const fps of RATES) {
+    const stats = (run: ReturnType<typeof start>) => [run.now.reps, run.now.missed, run.now.bestAttempt]
+
+    test(`${exercise.id}, ${fps} FPS: отдых у самого исходного в предел времени не входит`, () => {
+      const after = start(exercise, fps).to(range + 10, 1000).to(3, 1000).hold(limit + 1000).to(REST, 300).hold(300)
+      assert.deepEqual([after.now.reps, after.now.missed], [1, 0])
+      const between = start(exercise, fps).to(range - 12, 1000).to(3, 1000).hold(limit + 1000)
+      between.to(range + 10, 1000).to(REST, 1000).hold(300)
+      assert.deepEqual([between.now.reps, between.now.missed], [1, 0])
+    })
+
+    test(`${exercise.id}, ${fps} FPS: шаги и сбои модели не попытки, быстрый полный повтор попытка`, () => {
+      const steps = start(exercise, fps)
+      for (let i = 0; i < 6; i++) steps.to(range * 0.7, 100).hold(100).to(REST, 100).hold(600)
+      assert.deepEqual(stats(steps), [0, 0, null])
+      assert.ok(steps.errors.has(exercise.cues.short)) // подсказка прежняя
+      const frame = 1000 / fps
+      const glitch = start(exercise, fps).to(range + 10, frame).hold(frame).to(REST, frame).hold(500)
+      assert.deepEqual(stats(glitch), [0, 0, null])
+      const fast = start(exercise, fps).to(range + 10, 200).hold(100).to(REST, 200).hold(400)
+      assert.deepEqual([fast.now.reps, fast.now.missed, fast.now.bestAttempt === null], [0, 1, false])
+    })
+  }
+}
