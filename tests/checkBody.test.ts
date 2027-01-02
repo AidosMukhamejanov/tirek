@@ -66,3 +66,13 @@ test('неверный ракурс или невидимый сустав: ме
   pose[26].visibility = 0.2
   assert.equal(measure(pose, squat, 'right', 480, 640), null)
 })
+
+test('рука направлена в камеру: угла не видно, повтор вперёд вместо стороны не насчитать', () => {
+  // Локоть в кадре почти на плече, чуть выше: по картинке это «рука поднята на 170°»
+  const pose = person({ look: 'front' })
+  pose[14] = { ...pose[12], y: pose[12].y - 0.02 }
+  assert.equal(measure(pose, armRaise, 'right', 480, 640), null)
+  // Рука в сторону и немного вперёд ещё видна: плечо короче на треть
+  pose[14] = { ...pose[12], x: pose[12].x - 40 / 480 }
+  assert.ok(Math.abs(measure(pose, armRaise, 'right', 480, 640)!.angle - 90) < 10)
+})

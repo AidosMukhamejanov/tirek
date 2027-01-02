@@ -58,6 +58,10 @@ Mobile-first веб-приложение: ИИ-трекер домашней Л�
 | `frontend-engineer` | Экраны, голос, RU/KZ, PWA (Этапы 2 и 4) | Да |
 | `mobile-checker` | Риски на iOS Safari и Android Chrome, FPS, звук, камера | Нет |
 | `backend-engineer` | Этап 3: база, вход, роли, QR, дашборды | Да |
+| `mobile-engineer` | Камера, звонки, блокировка экрана, звук, отличия телефонов | Да |
+| `performance-engineer` | FPS, задержка, память, нагрев, размер загрузки | Да |
+| `ui-ux-designer` | Дизайн-система: токены, иконки, спецификация | Да |
+| `qa-engineer` | Регрессии и полный путь пациента | Только тесты |
 
 ## Правила для субагентов и помощников
 
@@ -87,6 +91,10 @@ Only one agent may actively modify a specific file at a time. Every file must ha
 - `frontend-engineer`: UI, screens, voice interactions, RU/KZ localization.
 - `backend-engineer`: backend architecture, APIs, database, Stage 3 server implementation.
 - `mobile-checker`: iOS and Android validation, device compatibility, mobile testing.
+- `mobile-engineer`: camera lifecycle, audio session, wake lock, recovery after interruptions.
+- `performance-engineer`: frame loop, model loading, measurements before and after.
+- `ui-ux-designer`: design tokens, icons, design system specification.
+- `qa-engineer`: end-to-end and screen tests, regression checks.
 - `code-reviewer`: read-only code review, bug detection, security and regression analysis.
 
 ### 3. Cross-Agent Changes
@@ -126,7 +134,11 @@ The main Claude Code session is responsible for:
 
 | Файлы | Владелец |
 |---|---|
-| `src/cv/**`, `tests/**` | `cv-engineer` |
+| `src/cv/**` кроме строк ниже, тесты движка, `tools/bench/**` | `cv-engineer` |
+| `src/cv/usePose.ts`, `landmarker.ts`, `stopwatch.ts`, `tools/perf/**` | `performance-engineer` |
+| `src/cv/camera.ts`, `src/useWakeLock.ts`, `src/voice.ts` | `mobile-engineer` |
+| `src/ui/tokens.css`, `src/ui/icons.tsx`, `docs/design-system.md` | `ui-ux-designer` |
+| `tests/e2e/**`, тесты экранов, фраз и речи | `qa-engineer` |
 | остальное в `src/`, `public/`, `index.html` | `frontend-engineer` |
 | будущий серверный код и миграции (Этап 3) | `backend-engineer` |
 | `package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig*.json`, `.oxlintrc.json`, `.gitignore`, `README.md`, `CLAUDE.md`, `.claude/**` | основная сессия |

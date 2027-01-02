@@ -10,9 +10,18 @@ const MODEL_URL = `https://storage.googleapis.com/mediapipe-models/pose_landmark
 
 export type Delegate = 'CPU' | 'GPU'
 
+// Модуль приезжает вместе с экраном тренировки, а его качают уже на подготовке. Поэтому модель качаем
+// прямо здесь, в кэш браузера. Только качаем: готовая модель занимает около 100 МБ, её создаёт тренировка.
+// Байты самой модели в библиотеку не передаём: на GPU это лишние 38 МБ памяти
+const downloaded = Promise.allSettled(
+  [MODEL_URL, `${WASM_URL}/vision_wasm_internal.js`, `${WASM_URL}/vision_wasm_internal.wasm`]
+    .map((url) => fetch(url).then((r) => r.arrayBuffer()).then(() => {})), // сами байты не держим: это 24 МБ
+)
+
 // Метка живёт, пока GPU запускается. Осталась с прошлого раза: вкладка упала, больше GPU не берём
 const GPU_STARTING = 'tirek-gpu-starting'
 const CRASH_WINDOW_MS = 10_000
+const unmark = () => localStorage.removeItem(GPU_STARTING)
 
 // Только Android: на iPhone GPU роняет вкладку Safari. Вручную: ?delegate=gpu или ?delegate=cpu
 function gpuAllowed(): boolean {
@@ -80,38 +89,63 @@ function seesFigure(landmarker: PoseLandmarker): boolean {
 
 // Создаём «анатома»: на GPU, если телефон его тянет, иначе на CPU
 export async function createLandmarker(
-  onGpuLost: () => void,
-): Promise<{ landmarker: PoseLandmarker; delegate: Delegate }> {
+  onContextLost: () => void,
+  cpuOnly = false,
+): Promise<{ landmarker: PoseLandmarker; delegate: Delegate; close: () => void }> {
+  await downloaded // иначе библиотека начала бы качать то же самое второй раз. Не вышло: она попробует сама
   const vision = await FilesetResolver.forVisionTasks(WASM_URL)
-  const create = (delegate: Delegate, canvas?: HTMLCanvasElement) =>
-    PoseLandmarker.createFromOptions(vision, {
+  // Холст всегда свой: на CPU кадр видео тоже идёт через WebGL, и без него модель молча отдаёт пустоту
+  const create = async (delegate: Delegate) => {
+    const canvas = document.createElement('canvas')
+    const landmarker = await PoseLandmarker.createFromOptions(vision, {
       baseOptions: { modelAssetPath: MODEL_URL, delegate },
       canvas,
       runningMode: 'VIDEO',
       numPoses: 1,
     })
+    const watched = () => {
+      let closed = false // событие от закрытой модели опаздывает и не должно трогать новую
+      const lost = () => { if (!closed) onContextLost() }
+      canvas.addEventListener('webglcontextlost', lost)
+      // Отобрали ещё при загрузке: событие уже прошло мимо
+      if (canvas.getContext('webgl2')?.isContextLost()) setTimeout(lost)
+      const close = () => {
+        closed = true
+        landmarker.close()
+      }
+      return { landmarker, delegate, close }
+    }
+    return { landmarker, watched }
+  }
 
   try {
-    if (gpuAllowed()) {
-      const unmark = () => localStorage.removeItem(GPU_STARTING)
+    if (!cpuOnly && gpuAllowed()) {
       localStorage.setItem(GPU_STARTING, '1')
       // Человек сам свернул или закрыл вкладку: это не падение
       document.addEventListener('visibilitychange', unmark, { once: true })
 
-      const canvas = document.createElement('canvas')
-      const landmarker = await create('GPU', canvas).catch((e) => {
+      const { landmarker, watched } = await create('GPU').catch((e) => {
         unmark() // могла не скачаться модель, GPU тут ни при чём
         throw e
       })
-      if (seesFigure(landmarker)) {
+      let works = false
+      try { works = seesFigure(landmarker) } catch (e) { console.warn(e) }
+      if (works) {
         setTimeout(unmark, CRASH_WINDOW_MS)
-        canvas.addEventListener('webglcontextlost', onGpuLost)
-        return { landmarker, delegate: 'GPU' }
+        return watched()
       }
-      landmarker.close() // метку оставляем: в следующий раз сразу CPU
+      // GPU сломан. Метку оставляем, даже если вкладку свернут: в следующий раз сразу CPU
+      document.removeEventListener('visibilitychange', unmark)
+      landmarker.close()
     }
   } catch (e) {
     console.warn('GPU не запустился, беру CPU', e)
   }
-  return { landmarker: await create('CPU'), delegate: 'CPU' }
+  const { landmarker, watched } = await create('CPU')
+  // Прогрев: иначе первый кадр камеры подвесит уже открытый экран
+  try { seesFigure(landmarker) } catch (e) {
+    landmarker.close()
+    throw e
+  }
+  return watched()
 }

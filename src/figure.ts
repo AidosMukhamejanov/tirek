@@ -72,3 +72,6 @@ export function buildBody(exercise: Exercise, side: Side, angle: number): Body {
   const placeAll = (l: Limbs) => Object.fromEntries(Object.entries(l).map(([k, p]) => [k, place(p)])) as Limbs
   return { head: place(head), nose: place(nose), work: placeAll(work), other: placeAll(other) }
 }
+
+// Цель в тех же градусах, что и амплитуда: их видит пациент
+export const romTarget = ({ rom, angleThresholds: { target } }: Exercise) => (rom === 'flexion' ? 180 - target : target)

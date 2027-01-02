@@ -112,9 +112,9 @@ for (const exercise of [squat, armRaise, kneeFlexion]) {
     })
 
     test(name('слишком быстрый повтор не засчитан'), () => {
-      const run = start(exercise, fps).to(full, 200).hold(100).to(REST, 200).hold(400)
+      const run = start(exercise, fps).to(full, 200).hold(100).to(REST, 100).hold(400)
       assert.equal(run.now.reps, 0)
-      assert.deepEqual([...run.errors], ['Медленнее'])
+      assert.deepEqual([...run.errors], ['slower'])
     })
   }
 
@@ -142,21 +142,21 @@ test('амплитуда: лучшая из засчитанных, одиноч
 test('наклон корпуса в приседе: подсказка, но повтор засчитан', () => {
   const run = start(squat).rep(80, 2000, [60, null])
   assert.equal(run.now.reps, 1)
-  assert.deepEqual([...run.errors], ['Держите спину ровнее'])
+  assert.deepEqual([...run.errors], ['squat-lean'])
 })
 
 test('нарушение на один кадр не подсвечивается, а подсказка потом держится', () => {
   const run = start(squat).to(30, 500).hold(1000 / 30, [60, null]).hold(300)
   assert.equal(run.now.error, null)
   run.hold(400, [60, null]).hold(500)
-  assert.equal(run.now.error, 'Держите спину ровнее')
+  assert.equal(run.now.error, 'squat-lean')
   assert.equal(run.hold(1500).now.error, null)
 })
 
 test('вторая нога: видна и прямая это не присед, согнута или не видна это присед', () => {
   const straight = start(squat).rep(80, 2000, [10, 175])
   assert.equal(straight.now.reps, 0)
-  assert.deepEqual([...straight.errors], ['Приседайте на обеих ногах'])
+  assert.deepEqual([...straight.errors], ['squat-both-legs'])
   assert.equal(start(squat).rep(80, 2000, [10, 90]).now.reps, 1)
   assert.equal(start(squat).rep(80, 2000, [10, null]).now.reps, 1)
   // Решает большая часть повтора: и ошибка модели, и один уверенный кадр ничего не меняют
@@ -168,7 +168,7 @@ test('вторая нога: видна и прямая это не присед
 
 test('дрожание в исходном положении не стирает подсказку', () => {
   const run = start(squat).to(40, 800).to(0, 800).shake(0, 3, 500)
-  assert.equal(run.now.error, 'Ниже')
+  assert.equal(run.now.error, 'squat-low')
 })
 
 test('правило с последствием reject отменяет повтор в любой момент', () => {
@@ -203,7 +203,7 @@ for (const exercise of [squat, armRaise, kneeFlexion]) {
 
 test('«не дошёл до цели» видно 1.5 с, даже если уже начат новый повтор', () => {
   const run = start(squat).to(40, 800).to(REST, 800).to(20, 1200)
-  assert.equal(run.now.error, 'Ниже')
+  assert.equal(run.now.error, 'squat-low')
   // Дошёл до цели: старая подсказка гаснет, рядом с верным повтором её нет
   const good = start(squat).to(40, 800).to(REST, 800).to(80, 600)
   assert.deepEqual([good.now.state, good.now.error], ['peak', null])
@@ -262,10 +262,10 @@ function kneeMoves(fps: number, { thigh = 0, lean = 0, other = false, far = 0.3 
   }
   return { reps: state.reps, errors: [...errors] }
 }
-const THIGH = 'Не выносите бедро вперёд'
-const BACK = 'Выпрямите спину'
-const HIP = 'Не сгибайтесь в бедре'
-const STANDING = 'Стойте на прямой ноге'
+const THIGH = 'knee-thigh'
+const BACK = 'knee-back'
+const HIP = 'knee-hip'
+const STANDING = 'knee-standing-leg'
 
 for (const fps of RATES) {
   test(`сгибание колена, ${fps} FPS: присед и подъём колена не засчитаны`, () => {
@@ -354,7 +354,7 @@ for (const exercise of [squat, armRaise, kneeFlexion]) {
       assert.deepEqual(stats(), [0, 3, rom(range - 15), null])
       run.rep(range + 5)
       assert.deepEqual(stats(), [1, 3, rom(range + 5), rom(range + 5)])
-      run.to(range + 10, 200).hold(100).to(REST, 200).hold(400) // слишком быстро
+      run.to(range + 10, 200).hold(100).to(REST, 100).hold(400) // слишком быстро
       assert.deepEqual(stats(), [1, 4, rom(range + 10), rom(range + 5)])
     })
 
@@ -377,7 +377,7 @@ for (const exercise of [squat, armRaise, kneeFlexion]) {
   for (const fps of RATES) {
     test(`${exercise.id}, ${fps} FPS: «сел, посидел, встал» не повтор, предел задают данные`, () => {
       const run = start(exercise, fps).to(full, 1000).hold(limit).to(REST, 1000).hold(300)
-      assert.deepEqual([run.now.reps, run.now.missed, [...run.errors]], [0, 1, ['Слишком долго']])
+      assert.deepEqual([run.now.reps, run.now.missed, [...run.errors]], [0, 1, ['too-long']])
       assert.equal(run.rep(full).now.reps, 1)
 
       const sit = (maxRepMs?: number) =>
@@ -419,8 +419,63 @@ for (const exercise of [squat, armRaise, kneeFlexion]) {
       const frame = 1000 / fps
       const glitch = start(exercise, fps).to(range + 10, frame).hold(frame).to(REST, frame).hold(500)
       assert.deepEqual(stats(glitch), [0, 0, null])
-      const fast = start(exercise, fps).to(range + 10, 200).hold(100).to(REST, 200).hold(400)
+      const fast = start(exercise, fps).to(range + 10, 200).hold(100).to(REST, 100).hold(400)
       assert.deepEqual([fast.now.reps, fast.now.missed, fast.now.bestAttempt === null], [0, 1, false])
     })
   }
+}
+
+// Плавные движения с дрожанием в полтора градуса. Кадры попадают в разные моменты. Сколько из 20 засчитано
+// down: доля времени на путь к цели. creep: секунду сползает на столько градусов, потом рывок. stall: один раз столько мс нет кадров
+function counted(exercise: Exercise, fps: number, ms: number, { down = 0.5, creep = 0, stall = 0 } = {}) {
+  const { rest, target } = exercise.angleThresholds
+  const checks = exercise.formRules.map(() => null)
+  const depth = Math.abs(target - rest) + 20
+  const wave = (u: number) => (1 - Math.cos(Math.PI * u)) / 2
+  let total = 0
+  for (let n = 0; n < 20; n++) {
+    const next = createRepCounter(exercise)
+    const stallAt = (n / 20) * Math.max(0, ms - stall)
+    let state = next(null, 0)
+    for (let i = 0; i < 6 * fps; i++) {
+      const t = ((i + (n % 10) / 10) * 1000) / fps - 1500
+      if (t > stallAt && t < stallAt + stall - 1000 / fps) continue
+      const u = Math.min(1, Math.max(0, t / ms))
+      const from = u < down ? creep * Math.min(1, Math.max(0, 1 + t / 1000)) - 15 : -15
+      const way = from + (depth - from) * wave(u < down ? u / down : (1 - u) / (1 - down))
+      const shiver = 1.5 * Math.sin(i * 1.9 + n) // соседние кадры в разные стороны
+      state = next({ angle: rest + Math.sign(target - rest) * (way + shiver), checks }, 5000 + t)
+    }
+    total += state.reps
+  }
+  return total
+}
+
+for (const exercise of [squat, armRaise, kneeFlexion]) {
+  const min = exercise.minRepMs
+  for (const fps of [10, 15, 24, 30]) {
+    test(`${exercise.id}, ${fps} FPS: рывок не засчитан на любой частоте, даже после сползания`, () => {
+      const jerks = exercise === kneeFlexion ? [0.6, 0.75, 0.85].map((part) => min * part) : [300, 400, 500, 600, 700]
+      for (const ms of jerks) {
+        for (const creep of [0, 12, 20]) assert.equal(counted(exercise, fps, ms, { creep }), 0, `сполз на ${creep}°, рывок ${ms} мс`)
+      }
+    })
+
+    test(`${exercise.id}, ${fps} FPS: повтор от 1.25 предела и от секунды засчитан всегда`, () => {
+      // При 10 FPS повтор короче 0.7 с это 6 кадров: дно между ними теряется
+      for (const ms of [Math.max(min * 1.25, fps < 15 ? 700 : 0), 1000, 1200, 2000]) assert.equal(counted(exercise, fps, ms), 20, `${ms} мс`)
+    })
+
+    test(`${exercise.id}, ${fps} FPS: быстро вниз, спокойно вверх`, () => {
+      // При 15 FPS 1.2 с засчитано не всегда, как и до правок
+      for (const ms of [fps === 15 ? 1300 : 1200, 1500]) assert.equal(counted(exercise, fps, ms, { down: 0.2 }), 20, `${ms} мс`)
+    })
+  }
+
+  test(`${exercise.id}, 30 FPS: заминка кадров не отменяет обычный повтор и не удлиняет рывок`, () => {
+    for (const stall of [300, 400]) {
+      for (const ms of [1400, 1600, 2000]) assert.equal(counted(exercise, 30, ms, { stall }), 20, `${ms} мс, заминка ${stall} мс`)
+      assert.equal(counted(exercise, 30, min * 0.85, { stall }), 0, `рывок, заминка ${stall} мс`)
+    }
+  })
 }

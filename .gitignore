@@ -25,3 +25,9 @@ dist-ssr
 
 # личные тестовые видео не попадают в GitHub
 test-videos/
+
+# черновой голос не публикуем. Утвердили запись: убрать строку, и голос включится сам
+public/audio/
+
+# PDF собран из docs/reports/*.md
+docs/reports/*.pdf

@@ -1,0 +1,166 @@
+/* Токены Tirek, версия 4. Правила и примеры: docs/design-system.md. Цвет назван по роли, а не по оттенку.
+   Две поверхности: светлая (телефон в руке) и .dark (сцена: глубокий изумруд, свет сверху справа) */
+/* Geologica, лицензия OFL (fonts/OFL.txt), вес 100–900. Казахские буквы: Ұ І в cyrillic, остальные в cyrillic-ext */
+@font-face { font-family: 'Geologica'; src: url('./fonts/geologica-cyrillic.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+301, U+400-45F, U+490-491, U+4B0-4B1, U+2116; }
+@font-face { font-family: 'Geologica'; src: url('./fonts/geologica-cyrillic-ext.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+492-4AF, U+4B2-4FF; }
+@font-face { font-family: 'Geologica'; src: url('./fonts/geologica-latin.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+20-7E, U+A0-FF, U+2013-2014, U+2018-201E, U+2022, U+2026, U+2212; }
+/* Пока шрифт грузится: системный, подогнанный по ширине и высоте строки, чтобы при подмене ничего не прыгало.
+   size-adjust = ширина всех фраз phrases.ts в Geologica / в Arial; ascent и descent = 97.5% и 27.5% / size-adjust */
+@font-face { font-family: 'Geologica Fallback'; src: local('Roboto'), local('Roboto-Regular'), local('Arial'), local('ArialMT'); font-weight: 100 500; size-adjust: 107.9%; ascent-override: 90.4%; descent-override: 25.5%; line-gap-override: 0%; }
+@font-face { font-family: 'Geologica Fallback'; src: local('Roboto Bold'), local('Roboto-Bold'), local('Arial Bold'), local('Arial-BoldMT'); font-weight: 501 700; size-adjust: 103.6%; ascent-override: 94.1%; descent-override: 26.5%; line-gap-override: 0%; }
+@font-face { font-family: 'Geologica Fallback'; src: local('Roboto Bold'), local('Roboto-Bold'), local('Arial Bold'), local('Arial-BoldMT'); font-weight: 701 900; size-adjust: 93.7%; ascent-override: 104.1%; descent-override: 29.3%; line-gap-override: 0%; }
+/* Цифры отдельно: табличная цифра Geologica 0.65 кегля, в Arial 0.556 */
+@font-face { font-family: 'Geologica Fallback'; src: local('Roboto'), local('Roboto-Regular'), local('Arial'), local('ArialMT'); font-weight: 100 500; size-adjust: 116.9%; ascent-override: 83.4%; descent-override: 23.5%; line-gap-override: 0%; unicode-range: U+30-39; }
+@font-face { font-family: 'Geologica Fallback'; src: local('Roboto Bold'), local('Roboto-Bold'), local('Arial Bold'), local('Arial-BoldMT'); font-weight: 501 700; size-adjust: 116.9%; ascent-override: 83.4%; descent-override: 23.5%; line-gap-override: 0%; unicode-range: U+30-39; }
+@font-face { font-family: 'Geologica Fallback'; src: local('Roboto Bold'), local('Roboto-Bold'), local('Arial Bold'), local('Arial-BoldMT'); font-weight: 701 900; size-adjust: 116.9%; ascent-override: 83.4%; descent-override: 23.5%; line-gap-override: 0%; unicode-range: U+30-39; }
+
+:root {
+  /* Телефон не должен сам перекрашивать страницу: роли цветов сломаются */
+  color-scheme: only light;
+
+  /* Сцена: один мягкий свет сверху справа. Без зерна и свечений */
+  --scene-deep: #0a2a22;
+  --scene: radial-gradient(100% 380px at 88% -40px, #1a5a47, transparent 78%) var(--scene-deep);
+  --on-video: rgb(8 36 29 / 0.88); /* подложка кнопок поверх камеры */
+
+  /* Лист */
+  --bg: #fff;
+  --surface: #fff;
+  --surface-2: #e8f0ec; /* дорожка, поле выбора, выключенное */
+
+  /* Текст и линии */
+  --text: #0b241d;
+  --text-muted: #4a625a;
+  --border: #6a847a; /* граница поля, второй кнопки, шкалы */
+  --divider: #dce6e1; /* только разделяет, смысла не несёт */
+  --focus-ring: #0b241d;
+  --selected: #0a3d31;
+  --on-selected: #fff;
+
+  /* Сигналы. Зелёный: верно, сделано, главная кнопка. Жёлтый: внимание. Красный: ошибка */
+  --go: #00e676; /* только рамка и скелет на видео, равен цвету drawPose.ts */
+  --go-fill: #2fcb8d; /* главная кнопка и «верно» */
+  --go-pressed: #25b67c;
+  --on-go: #04231a;
+  --go-text: #00694a;
+  --warn: #ffb300;
+  --on-warn: #1f1400;
+  --warn-surface: #fff3d4;
+  --bad: #b3261e;
+  --on-bad: #fff;
+  --bad-surface: #fdeae7;
+
+  /* Рисунок: суставы, угол, графики. Сплошные цвета */
+  --bone: #0a3d31;
+  --bone-far: #69857c; /* прошлое, недоделанное */
+  --joint: #fff;
+  --halo: 0 0 0 4px rgb(93 255 176 / 0.38);
+  --data: #0b8a62; /* кольцо, столбик, подход */
+  --data-band: #d2eade; /* сектор угла, полоса ошибки */
+  --track: #e1ebe6;
+
+  /* Активность дня: 0 не было, 4 много */
+  --act-0: #d3e6dd;
+  --act-1: #8bd9b6;
+  --act-2: #34a67b;
+  --act-3: #0c6d4e;
+  --act-4: #053226;
+
+  /* Шрифты. Display: заголовки, числа, кнопки, вкладки. Длинный текст системный */
+  --font: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Geologica', 'Geologica Fallback', system-ui, 'Segoe UI', Roboto, sans-serif;
+
+  /* Шкала текста */
+  --text-axis: 14px;
+  --text-tab: 15px;
+  --text-s: 16px; /* меньше для чтения нельзя */
+  --text-m: 18px;
+  --text-l: 20px;
+  --text-xl: min(28px, 7.2vw); /* заголовок внутреннего экрана и шага */
+  --text-2xl: min(34px, 8.8vw); /* заголовок вкладки */
+  --num-m: 46px;
+  --cue: min(44px, 10.5vw, 11svh); /* подсказка с 2 метров */
+  --weight-text: 400;
+  --weight-strong: 600;
+  --weight-far: 800; /* только тренировка и отдых */
+  --leading: 1.45;
+  --leading-tight: 1.14;
+  --tracking-title: -0.025em;
+  --tracking-num: -0.035em;
+
+  /* Отступы */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --column: 560px;
+  --gutter: 20px; /* поле экрана: один левый край у сцены, листа и кнопки */
+  --pad: max(var(--gutter), 50vw - var(--column) / 2); /* то же поле на планшете. Лёжа меняет экран */
+
+  /* Размеры */
+  --tap: 48px; /* меньше нельзя */
+  --control: 56px; /* кнопка, поле, строка выбора */
+  --nav: 64px;
+  --foot: 84px; /* закреплённая кнопка с полями */
+  --stroke: 2px;
+
+  /* Скругления: деление, предмет, лист */
+  --r-s: 5px;
+  --r-m: 14px; /* кнопка, поле, уведомление */
+  --r-l: 24px; /* верх листа, диалог, подсказка */
+  --r-full: 999px;
+
+  /* Тень одна: то, что лежит поверх страницы */
+  --shadow-over: 0 20px 44px -16px rgb(2 24 18 / 0.5);
+
+  /* Движение */
+  --fast: 120ms; /* нажатие, выбор */
+  --base: 240ms; /* лист, диалог, переключатель */
+  --slow: 400ms; /* кольцо и столбики, один раз */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Слои. <dialog> браузер сам кладёт поверх всего */
+  --z-over-video: 1;
+  --z-foot: 5;
+  --z-nav: 10;
+  --z-toast: 20;
+  --z-stopped: 30;
+}
+@media (max-width: 350px) {
+  :root { --gutter: 16px; }
+}
+
+.dark {
+  color-scheme: only dark;
+  --bg: #0a2a22;
+  --surface: #113a2f;
+  --surface-2: #1a4a3c;
+  --text: #fff;
+  --text-muted: #bcd8ce;
+  --border: #7fac9d;
+  --divider: rgb(190 255 226 / 0.18);
+  --focus-ring: #fff;
+  --selected: #eafff5;
+  --on-selected: #0b241d;
+  --go-text: #6fe9b4;
+  --warn-surface: #43391a;
+  --bad: #ff9a90;
+  --on-bad: #2b0906;
+  --bad-surface: #4a2320;
+  --bone: #fff;
+  --bone-far: #7fac9d;
+  --data: #4fdca3;
+  --data-band: #1d5647;
+  --track: rgb(190 255 226 / 0.16);
+  --act-0: #1f4b3e;
+  --act-1: #2f9f76;
+  --act-2: #4ccf9c;
+  --act-3: #93f5cf;
+  --act-4: #e2fff3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --fast: 0ms; --base: 0ms; --slow: 0ms; }
+}

@@ -1,10 +1,11 @@
 import { JOINTS, type Joint, type Triple } from './angle.ts'
 import type { View } from './view.ts'
 
-// Формат упражнения: чистые данные, позже это exercises.cv_config_json из базы
+// Формат упражнения: чистые данные, позже это exercises.cv_config_json из базы.
+// Ключ фразы: по нему берут текст из словаря и голос public/audio/<язык>/<ключ>.mp3
 export type FormRule = {
   id: string
-  cue: string // что сказать пациенту
+  cue: string // ключ фразы: что сказать пациенту
   effect: 'hint' | 'reject' // подсказать или не засчитать повтор
 } & (
   | {
@@ -21,14 +22,14 @@ export type FormRule = {
 
 export type Exercise = {
   id: string
-  name: string
+  name: string // ключ фразы
   targetLandmarks: Triple
   angleThresholds: { rest: number; target: number } // target < rest: сгибание, иначе подъём
   cameraOrientation: View
   rom: 'flexion' | 'angle' // амплитуда = 180 − угол или сам угол
   minRepMs: number
   maxRepMs?: number // сколько можно подряд быть дальше середины пути к цели. Нет поля: нет предела
-  cues: { short: string; rest: string } // «не дошёл до цели» и «вернись в исходное»
+  cues: { short: string; rest: string } // ключи фраз «не дошёл до цели» и «вернись в исходное»
   formRules: FormRule[]
 }
 

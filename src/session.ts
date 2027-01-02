@@ -27,14 +27,16 @@ export type Session = {
   status: 'completed' | 'stopped'
   pain: number | null
   pain_comment: string | null
+  planned_sets?: number // задумано подходов. В старых записях поля нет: читать через setsOf
+  rest?: number // секунд между подходами. В старых записях поля нет: читать через setupFromSession
   sets: SetResult[]
 }
 
 export type RecordedSet = { startedAt: number; endedAt: number; set: SetResult }
 
 // Копит подход кадр за кадром. На паузе его не зовут
-export function createSetRecorder(goal: number) {
-  const set: SetResult = { n: 1, goal, reps: 0, duration_ms: 0, rom: [], missed: 0, best_attempt: null }
+export function createSetRecorder(n: number, goal: number) {
+  const set: SetResult = { n, goal, reps: 0, duration_ms: 0, rom: [], missed: 0, best_attempt: null }
   let startedAt = 0
   let endedAt = 0
   let last: number | null = null
@@ -59,19 +61,25 @@ export function createSetRecorder(goal: number) {
   }
 }
 
-export function createSession(id: string, { exercise, side }: Setup, { startedAt, endedAt, set }: RecordedSet): Session {
+// recorded: хотя бы один подход, по порядку
+export function createSession(id: string, { exercise, side, sets, rest }: Setup, recorded: RecordedSet[]): Session {
+  const done = recorded.map((r) => r.set)
+  const { startedAt } = recorded[0]
+  const { endedAt } = recorded.at(-1)!
   return {
     id,
     exercise_id: exercise.id,
     exercise_version: 1,
     side,
     started_at: new Date(startedAt).toISOString(),
-    ended_at: new Date(endedAt).toISOString(),
-    duration_ms: set.duration_ms,
-    status: set.reps >= set.goal ? 'completed' : 'stopped',
+    ended_at: new Date(Math.max(startedAt, endedAt)).toISOString(),
+    duration_ms: done.reduce((sum, s) => sum + s.duration_ms, 0), // без отдыха
+    status: done.length === sets && done.every((s) => s.reps >= s.goal) ? 'completed' : 'stopped',
     pain: null,
     pain_comment: null,
-    sets: [set],
+    planned_sets: sets,
+    rest,
+    sets: done,
   }
 }
 
@@ -87,7 +95,7 @@ export function saveSession(
     const storage = getStorage()
     const all = parseSessions(storage.getItem(KEY))
     if (!all) return 'broken' // старое не затираем
-    const at = all.findIndex((s) => s?.id === session.id)
+    const at = all.findIndex((s) => idOf(s) === session.id)
     if (at < 0) all.push(session)
     else all[at] = session
     storage.setItem(KEY, JSON.stringify(all))
@@ -98,7 +106,33 @@ export function saveSession(
   }
 }
 
-function parseSessions(raw: string | null): (Session | null)[] | null {
+// Боль и комментарий, как их хранит запись. Пустой комментарий это null
+export const withPain = <S extends object>(session: S, pain: number | null, comment: string) =>
+  ({ ...session, pain, pain_comment: comment.trim() || null })
+
+// Боль задним числом: меняем только её, остальное в записи как было. missing: записи на телефоне нет
+export function savePain(
+  id: string,
+  pain: number | null,
+  comment: string,
+  getStorage: () => Pick<Storage, 'getItem' | 'setItem'> = () => localStorage,
+): SaveResult | 'missing' {
+  try {
+    const storage = getStorage()
+    const all = parseSessions(storage.getItem(KEY))
+    if (!all) return 'broken'
+    const at = all.findIndex((s) => idOf(s) === id)
+    if (at < 0) return 'missing'
+    all[at] = withPain(all[at] as Session, pain, comment)
+    storage.setItem(KEY, JSON.stringify(all))
+    return 'saved'
+  } catch (e) {
+    console.error(e)
+    return 'failed'
+  }
+}
+
+function parseSessions(raw: string | null): unknown[] | null {
   try {
     const all: unknown = JSON.parse(raw ?? '[]')
     return Array.isArray(all) ? all : null
@@ -106,6 +140,72 @@ function parseSessions(raw: string | null): (Session | null)[] | null {
     return null
   }
 }
+const idOf = (entry: unknown) => (entry as Session | null)?.id // запись может быть повреждена
+
+// broken: память читается, а записи нет. closed: браузер не дал прочитать.
+// unread: сколько записей повреждено. Экраны их пропускают, в памяти они остаются
+export type Stored = { state: 'ok'; sessions: Session[]; unread: number } | { state: 'broken' } | { state: 'closed' }
+
+export function readSessions(getStorage: () => Pick<Storage, 'getItem'> = () => localStorage): Stored {
+  let raw
+  try {
+    raw = getStorage().getItem(KEY)
+  } catch {
+    return { state: 'closed' }
+  }
+  const all = parseSessions(raw)
+  if (!all) return { state: 'broken' }
+  const sessions = all.filter(isSession)
+  return { state: 'ok', sessions, unread: all.length - sessions.length }
+}
+
+// Есть ли всё, что показывают экраны
+function isSession(data: unknown): data is Session {
+  const count = (v: unknown) => typeof v === 'number' && v >= 0
+  const s = data as Session | null
+  return (
+    typeof s?.id === 'string' && typeof s.exercise_id === 'string' && (s.side === 'left' || s.side === 'right') &&
+    typeof s.started_at === 'string' && !Number.isNaN(Date.parse(s.started_at)) && count(s.duration_ms) &&
+    (s.pain === null || count(s.pain)) && (s.pain_comment === null || typeof s.pain_comment === 'string') &&
+    Array.isArray(s.sets) && s.sets.length > 0 &&
+    s.sets.every((r) => (
+      r && count(r.n) && count(r.goal) && count(r.reps) && count(r.missed) &&
+      (r.best_attempt === null || count(r.best_attempt)) && Array.isArray(r.rom) && r.rom.every(count)
+    ))
+  )
+}
+
+// false: браузер не дал удалить. Повреждённые соседние записи остаются как были
+export function deleteSession(id: string, getStorage: () => Pick<Storage, 'getItem' | 'setItem'> = () => localStorage): boolean {
+  try {
+    const storage = getStorage()
+    const all = parseSessions(storage.getItem(KEY))
+    if (!all) return false
+    storage.setItem(KEY, JSON.stringify(all.filter((s) => idOf(s) !== id)))
+    return true
+  } catch (e) {
+    console.error(e)
+    return false
+  }
+}
+
+// Удаляет и то, что не читается: другого выхода из broken нет
+export function deleteAllSessions(getStorage: () => Pick<Storage, 'removeItem'> = () => localStorage): boolean {
+  try {
+    getStorage().removeItem(KEY)
+    return true
+  } catch (e) {
+    console.error(e)
+    return false
+  }
+}
+
+// Date.now() переводят назад, performance.now() на iPhone стоит во сне: верим тем часам, что ушли дальше
+export const clock = () => ({ wall: Date.now(), steady: performance.now() })
+export const elapsed = (from: ReturnType<typeof clock>, now = clock()) => Math.max(now.wall - from.wall, now.steady - from.steady)
+
+// 4:12
+export const formatClock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 
 export function formatDuration(ms: number): string {
   const seconds = Math.round(ms / 1000)

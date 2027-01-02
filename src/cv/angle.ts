@@ -28,7 +28,12 @@ export function calcAngle(a: Point, b: Point, c: Point): number {
   return deg > 180 ? 360 - deg : deg
 }
 
-// Угол по трём суставам одной стороны. null: хотя бы одну точку не видно
+// Наше. Отрезок короче этой доли туловища направлен почти в камеру: угол по нему это шум.
+// На живой записи в профиль плечо от 0.41, бедро и голень от 0.67. Лицом плечо укорачивалось до 0.28: рука шла к камере
+// Ловит только руку почти точно в объектив: под 70° к «в сторону» отрезок ещё длинный
+const MIN_SEGMENT = 0.25
+
+// Угол по трём суставам одной стороны. null: точку не видно или отрезок направлен в камеру
 export function jointAngle(
   landmarks: NormalizedLandmark[],
   joints: Triple,
@@ -39,7 +44,11 @@ export function jointAngle(
   const points = joints.map((j) => landmarks[jointIndex(j, side)])
   if (points.some((p) => p.visibility <= MIN_VISIBILITY)) return null
   // Доли кадра → пиксели, иначе угол исказится
-  const [a, b, c] = points.map((p) => ({ x: p.x * width, y: p.y * height }))
+  const pixels = (p: Point) => ({ x: p.x * width, y: p.y * height })
+  const [a, b, c] = points.map(pixels)
+  const [shoulder, hip] = (['shoulder', 'hip'] as const).map((j) => pixels(landmarks[jointIndex(j, side)]))
+  const length = (p: Point, q: Point) => Math.hypot(p.x - q.x, p.y - q.y)
+  if (Math.min(length(a, b), length(b, c)) < MIN_SEGMENT * length(shoulder, hip)) return null
   return calcAngle(a, b, c)
 }
 

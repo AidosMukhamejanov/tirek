@@ -9,7 +9,7 @@ export type Progress = {
   state: RepState
   reps: number
   angle: number | null // для экрана
-  error: string | null // что исправить, держится чуть дольше самой ошибки
+  error: string | null // ключ фразы: что исправить, держится чуть дольше самой ошибки
   lastRom: number | null // амплитуда последнего засчитанного повтора
   bestRom: number | null // лучшая за подход
   missed: number // заметных попыток не засчитано
@@ -21,9 +21,10 @@ const DEEP = 0.5 // с этой доли пути начинается рабо�
 const VIOLATION_MS = 200 // столько нарушение должно длиться, чтобы поверить
 const ERROR_HOLD_MS = 1500 // подсказку успевают прочитать, скелет не мигает
 const STUCK_MS = 1500 // наше: столько стоит на обратном пути, значит в исходное уже не идёт
+const MAX_EDGE = 0.3 // наше: край плавного повтора не дольше этой доли глубокой части. Дольше: пациент сползал, а потом рванул
 const STILL = 2 // градусов: меньше это дрожание, а не движение
-const TOO_FAST = 'Медленнее'
-const TOO_LONG = 'Слишком долго'
+const TOO_FAST = 'slower'
+const TOO_LONG = 'too-long'
 
 export function createRepCounter(exercise: Exercise) {
   const { rest, target } = exercise.angleThresholds
@@ -44,6 +45,11 @@ export function createRepCounter(exercise: Exercise) {
 
   // Память о текущем повторе
   let startedAt = 0
+  // Для длительности: когда прошёл rest, середину туда, середину обратно. Моменты между кадрами, иначе при 10 FPS ошибка 100 мс
+  let [leftAt, deepAt, backAt] = [0, 0, 0]
+  let stand = 0 // самое спокойное место перед повтором, путь меньше нуля
+  let last = { way: 0, at: 0 } // прошлый замер
+  let seenAt = 0
   let deepSince: number | null = null // с какого времени непрерывно в рабочей части
   let deepLongest = 0 // мс, самый долгий такой отрезок: отдых у исходного в предел не входит
   let extreme = 0 // самый дальний путь от rest, в градусах
@@ -63,6 +69,7 @@ export function createRepCounter(exercise: Exercise) {
   // Начатый повтор сбрасываем, посчитанное остаётся
   const pause = () => {
     state = 'wait'
+    seenAt = 0
     badSince.fill(null)
   }
 
@@ -73,20 +80,29 @@ export function createRepCounter(exercise: Exercise) {
       deepBad[i] >= VIOLATION_MS && deepBad[i] > deepOk[i],
     )?.cue
 
+  // Длительность всего повтора. Начало движения в шуме не видно, поэтому края считаем по скорости у середины
+  // Из двух краёв верим короткому: медленное сползание перед рывком время не прибавит
+  function lasted(endAt: number) {
+    const deep = backAt - deepAt
+    const edge = Math.min(deepAt - leftAt, endAt - backAt, deep * MAX_EDGE)
+    return deep + 2 * edge * (1 - stand / (range * DEEP))
+  }
+
   // Почему попытка не засчитана. null: засчитана
-  function rejection(time: number) {
+  function rejection(endAt: number, time: number) {
     if (state !== 'peak') return exercise.cues.short
     const byRule = brokenForRep('reject') ?? rejected
     if (byRule) return byRule
-    if (time - startedAt < exercise.minRepMs) return TOO_FAST
+    // Большая из двух оценок: заминка кадров и быстрый спуск занижают первую, быстрый повтор вторую
+    if (Math.max(lasted(endAt), time - startedAt) < exercise.minRepMs) return TOO_FAST
     return deepLongest > (exercise.maxRepMs ?? Infinity) ? TOO_LONG : null
   }
 
   // Вернулся в исходное после заметной попытки. seenMs: от начала до последнего кадра вне исходного
-  function finish(time: number, seenMs: number) {
+  function finish(time: number, seenMs: number, endAt: number) {
     const angle = rest + direction * extreme
     const rom = Math.round(exercise.rom === 'flexion' ? 180 - angle : angle)
-    const reject = rejection(time)
+    const reject = rejection(endAt, time)
     // Наше: короткий недоход это шаг, а мелькнувшая цель это сбой модели. Подсказка есть, попытки нет
     const attempt = state === 'peak' ? seenMs >= VIOLATION_MS : time - startedAt >= exercise.minRepMs
     if (!reject || attempt) bestAttempt = Math.max(bestAttempt ?? 0, rom)
@@ -116,12 +132,25 @@ export function createRepCounter(exercise: Exercise) {
     else if (m) {
       const way = direction * (angle.median - rest) // путь от rest к цели
 
-      if (state === 'wait' && way <= 0) state = 'rest'
-      else if (state === 'rest' && way > HYSTERESIS) {
+      const at = seenAt || time // медиана из трёх это угол среднего кадра, а не последнего: после заминки разница велика
+      seenAt = time
+      // Когда путь прошёл отметку level между прошлым замером и этим
+      const passed = (level: number) => last.at + ((at - last.at) * (level - last.way)) / (way - last.way)
+      const up = (level: number) => last.way <= level && way > level
+
+      if (state === 'wait' && way <= 0) {
+        state = 'rest'
+        stand = way
+      } else if (state === 'rest') {
+        stand = Math.min(stand, way)
+        if (up(0)) leftAt = passed(0)
+      }
+      if (state === 'rest' && way > HYSTERESIS) {
         state = 'move'
         startedAt = time
         deepSince = null
         deepLongest = 0
+        deepAt = 0
         extreme = way
         rejected = null
         deepOk = rules.map(() => 0)
@@ -129,7 +158,11 @@ export function createRepCounter(exercise: Exercise) {
       }
 
       const moving = state === 'move' || state === 'peak'
-      if (moving) extreme = Math.max(extreme, way)
+      if (moving) {
+        extreme = Math.max(extreme, way)
+        if (up(range * DEEP)) deepAt ||= passed(range * DEEP)
+        else if (way < range * DEEP && last.way >= range * DEEP) backAt = passed(range * DEEP)
+      }
       if (way < range * DEEP) deepSince = null
       else deepLongest = Math.max(deepLongest, time - (deepSince ??= time))
 
@@ -169,9 +202,11 @@ export function createRepCounter(exercise: Exercise) {
         nearest = Infinity
         if (errorUntil - ERROR_HOLD_MS < startedAt) error = null // подсказка от прошлого повтора
       } else if (moving && way <= 0) {
-        if (extreme >= range * NOTICEABLE) finish(time, time - dt - startedAt) // меньше: покачивание
+        if (extreme >= range * NOTICEABLE) finish(time, time - dt - startedAt, passed(0)) // меньше: покачивание
         state = 'rest'
+        stand = way
       }
+      last = { way, at }
     }
 
     return { state, reps, angle: angle?.smooth ?? null, error, lastRom, bestRom, missed, bestAttempt }

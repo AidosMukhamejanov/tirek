@@ -1,101 +1,68 @@
-import { useState } from 'react'
-import { formatDuration, saveSession, type SaveResult, type Session } from './session'
-import type { Setup } from './setup'
-import { T } from './texts'
-import Track from './Track'
+import { useEffect } from 'react'
+import { blockClicks } from './freshScreen'
+import { useLang } from './lang'
+import PainCard from './PainCard'
+import { phrase } from './phrases'
+import SavedLine from './SavedLine'
+import { saveSession, withPain, type SaveResult, type Session } from './session'
+import { SessionDetails, SessionRing } from './SessionSummary'
+import { sideOf, type Setup } from './setup'
+import Note from './ui/Note'
+import { useExit, type HoldBack } from './useExit'
+import { usePain } from './usePain'
 
-const PAIN = Array.from({ length: 11 }, (_, i) => i) // 0 не болело: «не ответил» это null
-const STRONG_PAIN = 7 // наше
-const STATUS = { auto: T.onlyHere, saved: T.savedHere, failed: T.saveFailed, broken: T.saveBroken }
+type Props = Setup & {
+  session: Session
+  saved: SaveResult // удалось ли записать тренировку до открытия экрана
+  onAgain: () => void
+  onHome: () => void
+  holdBackRef: HoldBack
+}
 
-// saved: удалось ли записать подход до открытия экрана
-type Props = Setup & { session: Session; saved: SaveResult; onAgain: () => void; onChoose: () => void }
+export default function ResultScreen({ exercise, session, saved, onAgain, onHome, holdBackRef }: Props) {
+  const { T } = useLang()
+  const state = usePain({ pain: null, comment: '', status: saved }, (pain, comment) => saveSession(withPain(session, pain, comment)))
+  const { status, lost, save, keep } = state
+  const { dialog, ask } = useExit(state, holdBackRef, onHome)
+  const repsKept = saved === 'saved'
 
-export default function ResultScreen({ exercise, side, session, saved, onAgain, onChoose }: Props) {
-  const [pain, setPain] = useState<number | null>(null)
-  const [comment, setComment] = useState('')
-  // auto: повторы записаны, боль и комментарий ещё нет
-  const [status, setStatus] = useState<keyof typeof STATUS>(saved === 'saved' ? 'auto' : saved)
-  const edited = () => setStatus((s) => (s === 'saved' ? 'auto' : s))
-  const failed = status === 'failed' || status === 'broken'
-  const [set] = session.sets
-  // Попытка без засчитанных повторов могла быть другим движением: амплитудой упражнения её не называем
-  const best = set.rom.length ? Math.max(...set.rom) : set.best_attempt
-
-  function save() {
-    setStatus(saveSession({ ...session, pain, pain_comment: comment.trim() || null }))
-  }
+  useEffect(() => blockClicks(), [lost]) // кнопки сменились под пальцем
 
   return (
-    <main className="split">
-      <section className="dark stage">
-        <h1 tabIndex={-1}>{T.results}</h1>
-        <p style={{ color: 'var(--muted)' }}>{exercise.name}, {T.side[side].toLowerCase()} сторона</p>
-        <p className="count" style={{ margin: '12px 0 16px' }}>
-          <span style={{ fontSize: 112 }}>{set.reps}</span> {T.of} {set.goal}
-        </p>
-        <Track reps={set.reps} goal={set.goal} />
-        <dl className="facts">
-          {best !== null && <div><dt>{set.rom.length ? T.bestRom : T.bestAttempt}</dt><dd>{best}°</dd></div>}
-          <div><dt>{T.time}</dt><dd>{formatDuration(set.duration_ms)}</dd></div>
-          {set.missed > 0 && <div><dt>{T.missed}</dt><dd>{set.missed}</dd></div>}
-        </dl>
-      </section>
-
-      <section className="sheet">
-        <div role="group" aria-labelledby="pain-label" aria-describedby="pain-hint">
-          <h2 id="pain-label">{T.pain}</h2>
-          <p id="pain-hint" style={{ fontSize: 15, color: 'var(--muted)' }}>{T.painHint}</p>
-          <div className="pain">
-            {PAIN.map((n) => (
-              <button
-                key={n}
-                type="button"
-                className="btn"
-                aria-pressed={n === pain}
-                onClick={() => {
-                  setPain(n === pain ? null : n) // второе нажатие снимает ответ
-                  edited()
-                }}
-              >
-                {n || T.noPain}
-              </button>
-            ))}
+    <div className="page">
+      <main className="split">
+        <section className="ui-scene dark">
+          <div className="sumup">
+            <div>
+              <h1 tabIndex={-1} className="ui-title">{T.results}</h1>
+              <p>{phrase(T, exercise.name)},<br />{sideOf(T, session)}</p>
+              <SavedLine status={status} repsKept={repsKept} />
+            </div>
+            <SessionRing session={session} grow />
           </div>
-          <div role="alert">
-            {pain !== null && pain >= STRONG_PAIN && (
-              <p className="warning" style={{ marginTop: 12 }}><strong>{T.acutePain}</strong></p>
-            )}
-          </div>
-        </div>
+        </section>
 
-        <div>
-          <label htmlFor="comment">{T.comment}</label>
-          <textarea
-            id="comment"
-            rows={2}
-            maxLength={500}
-            value={comment}
-            onChange={(e) => {
-              setComment(e.target.value)
-              edited()
-            }}
-          />
-        </div>
-
-        <p role="status" className={failed ? 'warning' : undefined} style={{ fontSize: 15, lineHeight: 1.35 }}>
-          {STATUS[status]}
-        </p>
-        {status !== 'broken' && (
-          <button type="button" className={status === 'saved' ? 'btn' : 'btn main'} onClick={save}>
-            {status === 'saved' ? T.saved : T.save}
-          </button>
-        )}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          <button type="button" className="btn" style={{ flex: '1 0 120px' }} onClick={onAgain}>{T.again}</button>
-          <button type="button" className="btn" style={{ flex: '1 0 120px' }} onClick={onChoose}>{T.toChoice}</button>
-        </div>
-      </section>
-    </main>
+        <section className="ui-sheet">
+          {lost && (
+            <section className="ui-group">
+              <div id="pain-lost" tabIndex={-1}><Note tone="bad"><strong>{T.notSavedWhy[lost][0]}</strong> {repsKept ? T.repsKept : T.notSavedWhy[lost][1]}</Note></div>
+              {/* Повреждённую память ещё одна попытка не починит */}
+              {lost === 'failed' && <button type="button" className="ui-btn ui-btn--main" onClick={save}>{T.saveAgain}</button>}
+              <button type="button" className="ui-btn" onClick={ask}>{T.exit}</button>
+            </section>
+          )}
+          <PainCard state={state} />
+          <SessionDetails session={session}>{!lost && <p className="ui-small ui-muted">{T.recordsNote}</p>}</SessionDetails>
+          {/* Последняя правка не записалась: остаёмся, экран скажет об этом сам. Поле не теряет фокус раньше нажатия: иначе кнопка уезжает из-под пальца */}
+          {!lost && (
+            <div className="ui-foot" onMouseDown={(e) => e.preventDefault()}>
+              <button type="button" className="ui-btn" onClick={() => { if (keep()) onAgain() }}>{T.again}</button>
+              <button type="button" className="ui-btn ui-btn--main" onClick={() => { if (keep()) onHome() }}>{T.done}</button>
+            </div>
+          )}
+        </section>
+      </main>
+      {dialog}
+    </div>
   )
 }

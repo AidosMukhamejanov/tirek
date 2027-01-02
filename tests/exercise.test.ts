@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
 import { test } from 'node:test'
 import { parseExercise } from '../src/cv/exercise.ts'
 import { EXERCISES, findExercise } from '../src/cv/exercises.ts'
@@ -10,6 +11,15 @@ const squat = findExercise('squat')
 
 test('все упражнения переживают путь через JSON из базы', () => {
   for (const e of EXERCISES) assert.deepEqual(parseExercise(JSON.parse(JSON.stringify(e))), e)
+})
+
+// Голос не в git, пока его не утвердили: в чистой копии проверять нечего
+const noVoice = !existsSync(new URL('../public/audio/ru', import.meta.url))
+test('у каждой фразы движка есть русская озвучка', { skip: noVoice }, () => {
+  const keys = EXERCISES.flatMap((e) => [e.name, e.cues.short, e.cues.rest, ...e.formRules.map((r) => r.cue)])
+  for (const key of [...keys, 'slower', 'too-long']) { // последние два из repCounter
+    assert.ok(existsSync(new URL(`../public/audio/ru/${key}.mp3`, import.meta.url)), key)
+  }
 })
 
 test('ошибки в настройках видны сразу', () => {

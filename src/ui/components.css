@@ -1,0 +1,261 @@
+/* Компоненты Tirek, версия 4. Вид через ui-имя--вид, состояние через aria- и disabled.
+   Поверхность решает родитель: внутри .dark те же классы берут тёмные токены */
+
+/* ── Текст ── */
+.ui-title, .ui-h2, .ui-num, .ui-btn, .ui-nav, .ui-seg, .ui-step, .ui-pain, .ui-plate, .ui-cue { font-family: var(--font-display); }
+.ui-title { font-size: var(--text-2xl); font-weight: var(--weight-strong); line-height: var(--leading-tight); letter-spacing: var(--tracking-title); text-wrap: balance; }
+.ui-title--inner { font-size: var(--text-xl); }
+.ui-h2 { font-size: var(--text-l); font-weight: var(--weight-strong); line-height: 1.25; letter-spacing: -0.01em; }
+.ui-small { font-size: var(--text-s); line-height: 1.38; text-wrap: pretty; }
+.ui-muted { color: var(--text-muted); }
+.ui-num { font-size: var(--num-m); font-weight: var(--weight-strong); line-height: 1; letter-spacing: var(--tracking-num); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ui-num > small { margin-left: 0.15em; color: var(--text-muted); font-size: var(--text-s); font-weight: var(--weight-text); letter-spacing: 0; }
+
+/* ── Сцена и лист: одна конструкция у всех экранов в руке.
+   Сцена не красит себя: фон у .page, поэтому за скруглением листа та же темнота, а не чужой угол ── */
+.ui-scene { position: relative; padding: 0 var(--pad) var(--s-5); color: var(--text); }
+.ui-sheet {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0 var(--pad) max(var(--s-5), env(safe-area-inset-bottom));
+  border-radius: var(--r-l) var(--r-l) 0 0;
+  background: var(--bg);
+  color: var(--text);
+  animation: ui-sheet var(--base) var(--ease) backwards;
+}
+.dark .ui-sheet { background: var(--surface); } /* лист на тёмном экране тренировки */
+@keyframes ui-sheet { from { transform: translateY(24px); } }
+/* Группа на листе. Между группами волосяная линия, карточек нет */
+.ui-group { display: grid; gap: var(--s-3); align-content: start; padding: var(--s-5) 0; }
+.ui-group > * { min-width: 0; }
+.ui-group + .ui-group { border-top: 1px solid var(--divider); }
+.ui-group--list { gap: 0; padding-bottom: var(--s-2); } /* строки сами держат высоту */
+.ui-group--list > :first-child:is(.ui-item, .ui-field) { margin-top: calc(-1 * var(--s-4)); }
+/* Действие экрана: всегда внизу и всегда видно. Последний в .ui-sheet */
+.ui-foot {
+  position: sticky;
+  z-index: var(--z-foot);
+  bottom: 0;
+  display: flex;
+  gap: var(--s-3);
+  margin: auto calc(-1 * var(--pad)) calc(-1 * max(var(--s-5), env(safe-area-inset-bottom)));
+  padding: var(--s-3) var(--pad) max(var(--s-3), env(safe-area-inset-bottom));
+  border-top: 1px solid var(--divider);
+  background: var(--bg);
+}
+.ui-foot > .ui-btn { flex: 1; }
+.ui-foot > .ui-btn--main { flex: 1.7; }
+/* Клавиатура открыта: кнопка не висит над полем, а ждёт в конце листа */
+.ui-sheet:has(textarea:focus, input:focus) > .ui-foot { position: static; }
+
+/* ── Шапка внутреннего экрана: назад, название, подпись, одно действие. Кнопки без подложки ── */
+.ui-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-1); min-height: var(--control); margin: 0 -12px; padding-top: max(var(--s-3), env(safe-area-inset-top)); }
+.ui-head p { color: var(--text-muted); font-size: var(--text-s); line-height: 1.25; }
+
+/* ── Кнопки: ровный цвет, слово по центру ── */
+.ui-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  min-width: var(--tap);
+  max-width: 100%;
+  min-height: var(--control);
+  padding: var(--s-1) var(--s-4);
+  border: 1.5px solid var(--border);
+  border-radius: var(--r-m);
+  background: none;
+  color: var(--text);
+  font-size: var(--text-m);
+  font-weight: var(--weight-strong);
+  line-height: 1.15;
+  text-align: center;
+  text-decoration: none;
+  touch-action: manipulation;
+  transition: transform var(--fast) var(--ease), background-color var(--fast);
+}
+.ui-btn > svg { flex: none; }
+.ui-btn:active { background: var(--surface-2); transform: scale(0.98); }
+.ui-btn:disabled { border-color: transparent; background: var(--surface-2); color: var(--text-muted); transform: none; }
+.ui-btn--main { min-height: 60px; border-color: transparent; background: var(--go-fill); color: var(--on-go); font-size: var(--text-l); letter-spacing: -0.01em; }
+.ui-btn--main:active { background: var(--go-pressed); }
+.ui-btn--danger, .ui-btn--danger:active { border-color: transparent; background: var(--bad); color: var(--on-bad); }
+.ui-btn--quiet, .ui-btn--icon { border-color: transparent; }
+.ui-btn--quiet { min-height: var(--tap); padding-inline: var(--s-3); }
+.ui-btn--icon { flex: none; width: var(--tap); min-height: var(--tap); padding: 0; }
+.ui-btn--icon:disabled { background: none; }
+.ui-btn--glass, .ui-btn--glass:active { border-color: transparent; background: var(--on-video); } /* поверх камеры */
+.ui-btn--icon.ui-btn--glass { width: var(--control); min-height: var(--control); border-radius: 50%; }
+/* Пауза: светлая, чтобы зелёным было только «верно» */
+.ui-btn--shutter, .ui-btn--shutter:active { flex: none; width: 92px; height: 92px; padding: 0; border: 0; border-radius: 50%; background: var(--selected); color: var(--on-selected); }
+
+:where(.ui-btn, .ui-item, .ui-seg > button, .ui-step > *, .ui-pain button, .ui-select > select, .ui-input, .ui-nav > a):focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+
+/* ── Строка формы: подпись слева, выбор справа, у всех строк одна ширина выбора ── */
+.ui-field { --pick: 184px; display: grid; grid-template-columns: minmax(0, 1fr) var(--pick); align-items: center; gap: var(--s-1) var(--s-3); padding: var(--s-2) 0; }
+.ui-field + :is(.ui-field, .ui-item), .ui-item + :is(.ui-item, .ui-field), .ui-stat + .ui-stat { border-top: 1px solid var(--divider); }
+.ui-field > :first-child { font-size: var(--text-m); font-weight: var(--weight-strong); line-height: 1.2; }
+.ui-field--stack { grid-template-columns: minmax(0, 1fr); gap: var(--s-2); padding: 0; }
+/* Нужно выбрать: «Начать» не погашена, а приводит сюда */
+.ui-field--ask .ui-seg { background: var(--warn-surface); box-shadow: 0 0 0 2px var(--warn); }
+.ui-error { grid-column: 1 / -1; display: flex; gap: var(--s-2); color: var(--bad); font-size: var(--text-s); font-weight: var(--weight-strong); line-height: 1.3; }
+.ui-error > svg { flex: none; }
+
+.ui-input { display: block; width: 100%; min-height: var(--control); padding: var(--s-3) var(--s-4); border: 1.5px solid var(--border); border-radius: var(--r-m); background: var(--surface); color: inherit; font: inherit; resize: vertical; scroll-margin-block: 96px; }
+.ui-input:disabled { border-color: var(--divider); background: var(--surface-2); color: var(--text-muted); }
+.ui-input[aria-invalid='true'] { border-color: var(--bad); box-shadow: inset 0 0 0 1px var(--bad); }
+
+/* Сегмент, степпер, список: одна дорожка, внутри цели по 48 */
+.ui-seg, .ui-step { display: flex; padding: var(--s-1); border-radius: var(--r-m); background: var(--surface-2); }
+.ui-seg > button, .ui-step > button { min-width: var(--tap); min-height: var(--tap); padding: 0 var(--s-1); border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; touch-action: manipulation; transition: background-color var(--fast), color var(--fast), transform var(--fast) var(--ease); }
+.ui-seg > button { flex: 1; overflow-wrap: normal; font-size: var(--text-m); font-weight: var(--weight-strong); line-height: 1.1; }
+.ui-seg > button:active, .ui-step > button:active { transform: scale(0.95); }
+.ui-seg > button[aria-pressed='true'] { background: var(--selected); color: var(--on-selected); }
+.ui-step > button { flex: none; display: grid; place-items: center; background: var(--surface); }
+.ui-step > button:disabled { background: none; color: var(--bone-far); }
+.ui-step > select { flex: 1; min-width: 0; min-height: var(--tap); padding: 0; border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 24px; font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; text-align-last: center; appearance: none; }
+.ui-select { position: relative; display: block; min-width: 0; }
+.ui-select > select { display: block; width: 100%; min-height: var(--control); padding: 0 40px 0 var(--s-4); overflow: hidden; border: 0; border-radius: var(--r-m); background: var(--surface-2); color: var(--text); font: var(--weight-strong) var(--text-m) / 1.2 var(--font-display); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; appearance: none; }
+.ui-select > svg { position: absolute; right: var(--s-4); top: calc(50% - 8px); pointer-events: none; }
+
+/* ── Строки ── */
+.ui-item { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 64px; padding: var(--s-2) 0; border: 0; background: none; color: inherit; font: inherit; line-height: 1.3; text-align: left; touch-action: manipulation; transition: opacity var(--fast); }
+button.ui-item:active { opacity: 0.6; }
+.ui-item:disabled { color: var(--text-muted); }
+.ui-item__text { flex: 1; min-width: 0; }
+.ui-item strong { font-weight: var(--weight-strong); }
+.ui-item > svg { flex: none; }
+.ui-item > svg:last-child { margin-right: -4px; color: var(--text-muted); }
+/* Запись тренировки: название и результат, под ними дата, время, боль */
+.ui-item--record { display: grid; grid-template-columns: minmax(0, 1fr) auto 20px; gap: 2px var(--s-2); align-content: center; padding: 10px 0; }
+.ui-item--record > .ui-num { font-size: var(--text-l); }
+.ui-item--record > svg { grid-area: 1 / 3 / 3 / 4; align-self: center; }
+.ui-item--record > .ui-small { grid-column: 1 / 3; }
+/* Показатель: слово слева, число справа */
+.ui-stat { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); min-height: 52px; padding: var(--s-2) 0; line-height: 1.3; }
+.ui-stat > :first-child { min-width: 0; }
+.ui-stat > .ui-num { font-size: 24px; }
+
+/* ── Переключатель: рисунок внутри строки role="switch" ── */
+.ui-switch { position: relative; flex: none; width: 60px; height: 34px; border-radius: var(--r-full); background: var(--surface); box-shadow: inset 0 0 0 var(--stroke) var(--border); transition: background-color var(--base); }
+.ui-switch::after { content: ''; position: absolute; left: 7px; top: 7px; width: 20px; height: 20px; border-radius: 50%; background: var(--border); transition: transform var(--base) var(--ease), background-color var(--base); }
+[aria-checked='true'] > .ui-switch { background: var(--selected); box-shadow: none; }
+[aria-checked='true'] > .ui-switch::after { background: var(--on-selected); transform: translateX(26px) scale(1.25); }
+
+/* ── Боль 0–10. «0, не болело» отдельный ответ. 1–10 линейка: подпись «слабая» над единицей, «самая сильная» под десяткой ── */
+.ui-pain { display: grid; gap: var(--s-1); }
+.ui-pain button { min-width: var(--tap); min-height: 52px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--text-l); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; touch-action: manipulation; transition: background-color var(--fast), color var(--fast), transform var(--fast) var(--ease); }
+.ui-pain > button { margin-bottom: var(--s-2); border: 1.5px solid var(--border); border-radius: var(--r-m); font-size: var(--text-m); }
+.ui-pain > div { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); overflow: hidden; gap: 1px; border: 1.5px solid var(--border); border-radius: var(--r-m); background: var(--divider); }
+.ui-pain > div > button { background: var(--surface); }
+.ui-pain button:active { background: var(--surface-2); }
+.ui-pain button[aria-pressed='true'] { background: var(--selected); color: var(--on-selected); }
+.ui-pain > div > button[aria-pressed='true'] { animation: ui-pick var(--base) var(--ease); }
+.ui-pain > div > button:focus-visible { outline-offset: -5px; outline-color: currentColor; }
+@keyframes ui-pick { from { transform: scale(0.82); } }
+.ui-pain > p { color: var(--text-muted); font: var(--weight-text) var(--text-s) / 1.3 var(--font); }
+.ui-pain > p:last-child { text-align: right; }
+
+/* ── Уведомление в потоке ── */
+.ui-note { display: flex; gap: var(--s-3); padding: var(--s-3) var(--s-4) var(--s-3) var(--s-3); border-radius: var(--r-m); background: var(--surface-2); font-size: var(--text-s); line-height: 1.34; }
+.ui-note > svg { flex: none; }
+.ui-note > :last-child { min-width: 0; text-wrap: pretty; }
+.ui-note--warn { background: var(--warn-surface); }
+.ui-note--bad { background: var(--bad-surface); }
+.ui-note--bad > svg { color: var(--bad); }
+
+/* ── Вопрос: такой же лист, поднимается снизу ── */
+.ui-dialog { width: 100%; max-width: none; max-height: calc(100% - var(--s-6)); margin: auto 0 0; padding: var(--s-5) var(--pad) max(var(--s-5), env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; border: 0; border-radius: var(--r-l) var(--r-l) 0 0; background: var(--surface); color: var(--text); }
+.ui-dialog[open] { display: grid; gap: var(--s-3); animation: ui-rise var(--base) var(--ease) both; }
+.ui-dialog > h2 { font-size: var(--text-xl); letter-spacing: var(--tracking-title); text-wrap: balance; }
+.ui-dialog > p { margin-bottom: var(--s-3); color: var(--text-muted); }
+.ui-dialog::backdrop { overscroll-behavior: contain; background: rgb(3 18 14 / 0.62); } /* числом: старые браузеры не видят переменных в ::backdrop */
+html:has(dialog[open]) { overflow: hidden; }
+.ui-toast { position: fixed; z-index: var(--z-toast); inset: auto var(--gutter) calc(var(--s-4) + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: var(--s-3); max-width: 480px; min-height: var(--control); margin: 0 auto; padding: var(--s-2) var(--s-4); border-radius: var(--r-m); background: var(--selected); box-shadow: var(--shadow-over); color: var(--on-selected); line-height: 1.3; animation: ui-rise var(--base) var(--ease) both; }
+body:has(.ui-nav) .ui-toast { bottom: calc(var(--nav) + var(--s-4) + env(safe-area-inset-bottom)); }
+.ui-toast > svg { flex: none; }
+@keyframes ui-rise { from { opacity: 0; transform: translateY(24px); } }
+
+/* ── Вкладки: прикреплены к низу на всю ширину. Выбранная: чёрточка на линии, вес и цвет ── */
+.ui-nav { position: fixed; z-index: var(--z-nav); inset: auto 0 0; display: flex; justify-content: center; padding: 0 max(var(--s-1), 50% - 260px) env(safe-area-inset-bottom); border-top: 1px solid var(--divider); background: var(--bg); }
+.ui-nav > a { position: relative; flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: var(--tap); height: var(--nav); color: var(--text-muted); font-size: var(--text-tab); font-weight: var(--weight-text); line-height: 1.15; text-align: center; text-decoration: none; touch-action: manipulation; }
+.ui-nav > a::before { content: ''; position: absolute; top: -1px; width: 32px; height: 3px; border-radius: 0 0 3px 3px; background: var(--go-text); opacity: 0; transform: scaleX(0.4); transition: opacity var(--fast), transform var(--base) var(--ease); }
+.ui-nav > a[aria-current]::before { opacity: 1; transform: none; }
+.ui-nav > a[aria-current] { color: var(--go-text); font-weight: var(--weight-strong); }
+.ui-nav > a:active { background: var(--surface-2); }
+.ui-nav > a:focus-visible { outline-offset: -5px; }
+
+/* ── Кольцо с числом. Размер: --ring на кольце или на предке ── */
+:root { --ring: 168px; }
+.ui-ring { position: relative; flex: none; width: var(--ring); }
+.ui-ring > svg { display: block; width: 100%; overflow: visible; } /* на дробном размере край срезало бы */
+.ui-ring circle { fill: none; stroke: var(--track); }
+.ui-ring circle + circle { stroke: var(--data); stroke-linecap: round; }
+.ui-ring--grow circle + circle { animation: ui-ring var(--slow) var(--ease) backwards; }
+@keyframes ui-ring { from { stroke-dasharray: 0 999; } }
+.ui-ring > div { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; }
+.ui-ring .ui-num { font-size: calc(0.38 * var(--ring)); line-height: 0.98; }
+.ui-ring small { color: var(--text-muted); font-size: max(var(--text-s), 0.12 * var(--ring)); line-height: 1.15; }
+.ui-ring--far .ui-num { font-size: calc(0.47 * var(--ring)); font-weight: var(--weight-far); line-height: 0.84; }
+.ui-ring--far small { color: var(--text); font-size: calc(0.185 * var(--ring)); font-weight: var(--weight-strong); }
+
+/* ── С 2 метров: полоса подсказки и плашка на видео. Без анимаций ── */
+.ui-cue { display: flex; align-items: center; justify-content: center; gap: var(--s-3); height: calc(2.08 * var(--cue) + 4px); /* ровно две строки: видео не прыгает */ padding: 0 var(--s-3) 4px; border-radius: var(--r-m); font-size: var(--cue); font-weight: var(--weight-far); line-height: 1; letter-spacing: -0.025em; text-align: center; }
+.ui-cue > svg { flex: none; width: 1em; height: 1em; }
+.ui-cue > span { min-width: 0; text-wrap: balance; }
+.ui-cue--go { background: var(--go-fill); color: var(--on-go); }
+.ui-cue--warn { background: var(--warn); color: var(--on-warn); }
+.ui-cue--quiet { color: var(--text-muted); font-size: var(--text-l); font-weight: var(--weight-strong); letter-spacing: 0; }
+.ui-cue--xs > span { font-size: 1.333em; }
+.ui-cue--s > span { font-size: 1.2em; }
+.ui-cue--l > span { font-size: 0.9em; }
+.ui-cue--xl > span { font-size: 0.72em; }
+.ui-plate { padding: 10px var(--s-4); border-radius: var(--r-m); background: var(--on-video); color: var(--text); font-size: var(--text-xl); font-weight: var(--weight-strong); line-height: 1.15; letter-spacing: var(--tracking-title); white-space: nowrap; }
+
+/* ── Ход: подходы. Рядом всегда есть текст ── */
+.ui-track { display: flex; gap: var(--s-1); width: 100%; }
+.ui-track > i { flex: 1; height: 8px; border-radius: var(--r-full); background: var(--track); }
+.ui-track > .is-on { background: var(--data); }
+.ui-joints { display: flex; gap: var(--s-4); }
+.ui-joints > i { width: 12px; height: 12px; border-radius: 50%; background: var(--go-text); animation: ui-joint 1.2s infinite; }
+.ui-joints > :nth-child(2) { animation-delay: 0.2s; }
+.ui-joints > :nth-child(3) { animation-delay: 0.4s; }
+@keyframes ui-joint { 0%, 60%, 100% { opacity: 0.25; } 30% { opacity: 1; } }
+
+/* ── Размеры ── */
+@media (max-height: 639px) {
+  .ui-btn--shutter, .ui-btn--shutter:active { width: 76px; height: 76px; }
+}
+@media (max-width: 350px) {
+  .ui-field { --pick: 160px; }
+  .ui-seg > button { font-size: var(--text-s); }
+  .ui-select > select { padding: 0 32px 0 var(--s-3); }
+  .ui-select > svg { right: var(--s-3); }
+  .ui-nav > a { letter-spacing: -0.03em; }
+}
+@media (min-width: 600px) {
+  .ui-dialog { width: min(480px, 100% - var(--s-6)); margin: auto; padding-inline: var(--s-5); border-radius: var(--r-l); }
+}
+/* Лёжа лист справа, вкладки столбцом слева */
+@media (orientation: landscape) {
+  .ui-sheet { border-radius: var(--r-l) 0 0 var(--r-l); padding-inline: var(--s-5) max(var(--s-5), env(safe-area-inset-right)); }
+  .ui-foot { margin-inline: calc(-1 * var(--s-5)); padding-inline: var(--s-5) max(var(--s-5), env(safe-area-inset-right)); border-radius: 0 0 0 var(--r-l); }
+  .ui-nav { inset: 0 auto 0 0; flex-direction: column; width: calc(112px + env(safe-area-inset-left)); padding: 0 0 0 env(safe-area-inset-left); border-top: 0; border-right: 1px solid var(--divider); }
+  .ui-nav > a { flex: 0 1 88px; height: auto; min-height: var(--tap); }
+  .ui-nav > a::before { top: calc(50% - 18px); left: 0; width: 3px; height: 36px; border-radius: 0 3px 3px 0; }
+  body:has(.ui-nav) .ui-toast { bottom: max(var(--s-4), env(safe-area-inset-bottom)); }
+}
+/* Страницу увеличили на 150% и больше: переносим, а не режем */
+@media (max-width: 280px) {
+  .ui-field { grid-template-columns: minmax(0, 1fr); }
+  .ui-nav { position: static; flex-wrap: wrap; }
+  .ui-nav > a { flex: 1 0 auto; min-width: 45%; }
+  .ui-foot { position: static; flex-direction: column; }
+  .ui-num { white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation: none !important; }
+}
